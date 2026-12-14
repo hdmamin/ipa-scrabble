@@ -89,14 +89,46 @@
 ## Status log
 
 - [x] Repo cloned, branch `dev` created, plan written
-- [ ] Rewrite dictionary converter + regenerate dictionary
-- [ ] Add missing tiles (w ʌ ʊ ɝ)
-- [ ] Rewrite scoring.ts (correct word formation, bonuses, async validation)
-- [ ] word-validation.ts lazy fetch
-- [ ] engine.ts game state machine
-- [ ] net.ts Trystero transport
-- [ ] page.tsx + components rewrite
-- [ ] Static export config + remove server/api routes + scaffold junk
-- [ ] Docs + metadata + GH Pages workflow
-- [ ] Build, typecheck, engine smoke test, lint
-- [ ] Final report
+- [x] Rewrite dictionary converter + regenerate dictionary (fixed the
+      consonant-dropping regex bug; tile-compatible inventory; wug added)
+- [x] Add missing tiles (w ʌ ʊ ɝ)
+- [x] Rewrite scoring → became `engine.ts` (correct word formation,
+      crossword detection, bonuses on new tiles only, async dict validation);
+      deleted `scoring.ts`
+- [x] word-validation.ts lazy runtime fetch
+- [x] engine.ts game state machine (+ smoke tests, `scripts/test-engine.mts`)
+- [x] net.ts Trystero transport (fixed: trystero ephemeral userId is not
+      stable across connections → app-level player ids in messages)
+- [x] page.tsx + components rewrite (pending-move preview + undo, exchange,
+      resign, real end-game stats, score toasts, invite link sharing)
+- [x] Fixed: bonus-square type codes never rendered; host UI never refreshed
+      after its own moves; dual toast systems (radix Toaster + sonner toast()
+      meant no toasts ever appeared)
+- [x] Static export config + removed server/api/ngrok/electron/scaffold junk
+      (incl. prisma, unused ui components, skills/, examples/)
+- [x] Docs (README rewrite, layout metadata) + GH Pages workflow (with
+      NEXT_PUBLIC_BASE_PATH for project pages)
+- [x] Build ✓, typecheck ✓, lint ✓, engine tests ✓, E2E (two headless
+      browsers over real nostr relays) ✓
+
+## Decisions made along the way (for user confirmation)
+
+1. Added 4 tiles (w ʌ ʊ ɝ) — required for the dictionary to be spellable;
+   without them words like "wug", "but", "book", "bird" can't be played.
+2. Removed the Challenge button entirely — the host now validates every move
+   against the dictionary at play time, so challenges have nothing to catch.
+3. Deleted the Electron/desktop-app layer — it existed only to run the local
+   server + ngrok; with static hosting it has no purpose.
+4. Deleted scaffold leftovers (skills/, examples/, prisma, unused shadcn
+   components + ~30 unused deps). Reversible via git history.
+5. Kept ː and ̃ modifier tiles as 0-point filler; they can't appear in
+   dictionary words (no wildcard semantics). Noted in README limitations.
+
+## Known limitations / future ideas (not implemented)
+
+- No game resume after a tab closes (rooms live only in the two browsers).
+- No guest-side pre-validation of moves (guest waits for host verdict;
+   usually <1s over P2P).
+- Possible future: Trystero `roles()` plugin for cryptographic host
+  authority; passive relay peer to keep room warm; single-player mode;
+   suggestions/hints UI using the dictionary.

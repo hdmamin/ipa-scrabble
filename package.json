@@ -9,6 +9,7 @@
     "start": "npx serve out",
     "lint": "next lint",
     "test:engine": "tsx scripts/test-engine.mts",
+    "test:e2e": "tsx scripts/test-e2e.mts",
     "dict": "node scripts/download-cmudict.mjs"
   },
   "dependencies": {

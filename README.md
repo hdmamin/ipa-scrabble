@@ -1,63 +1,97 @@
 # IPA Scrabble
 
-Play Scrabble with the International Phonetic Alphabet.
+Play Scrabble with the International Phonetic Alphabet — against a friend,
+anywhere, with **no server, no accounts, and nothing to install**. Both
+players just open the same URL.
 
-## System Requirements
+Peer-to-peer via [Trystero](https://github.com/dmotz/trystero): browsers
+connect directly over WebRTC using free public relays for the handshake. The
+host's browser runs the game and validates every move; the guest's browser
+renders it. There is no backend of ours anywhere.
 
-- **macOS 11.0 (Big Sur) or later**
-- Intel or Apple Silicon Mac (M1/M2/M3)
-- Internet connection for multiplayer games
-- Ngrok account (free) for hosting multiplayer games
+## How to play
 
-**Note**: macOS 10.13 and earlier are not supported due to Electron and ngrok binary requirements.
+1. One player opens the site and clicks **Host a Game**, then shares the
+   invite link (or the linguist-named code, e.g. `chomsky-saussure-a3b7`).
+2. The other player opens the link (or enters the code) and joins.
+3. Click a tile in your rack, click a cell on the board to place it, then hit
+   **Play Move**. Click a placed tile to lift it back off; **Undo** clears the
+   whole attempt.
 
-## Setup
+### Rules
+
+- First word must cover the center ★ (which counts as a double word).
+- Words run in a straight line, may cross existing words, and must connect
+  to tiles already on the board.
+- Every word formed (including crosswords) is validated against
+  [CMUdict](http://cmusphinx.sourceforge.net/wiki/cmudict.php), converted to
+  tile-spellable IPA. Stress markers (ˈ ˌ) are optional.
+- Bonus squares work like Scrabble: DL/TL multiply the letter, DW/TW the
+  word — but only for tiles placed this turn.
+- Empty your rack to win: +50 "phoneme flush", plus your opponent's
+  remaining tile values. If the bag runs out and both players pass, the
+  highest score wins.
+- Exchange up to 3 tiles: place them on the board first, then hit Exchange.
+
+### Tiles
+
+44 unique phonemes scored by English frequency: common sounds are worth 1–3
+points, rare ones (θ ð ʒ ŋ ʔ affricates ɝ) 5–8. Modifier tiles (ˈ ˌ ː ̃) are
+free. Word validation uses a dictionary derived from CMUdict (CMU Public
+License); the converter lives in `scripts/download-cmudict.mjs`.
+
+## Development
 
 ```bash
 npm install
+npm run dev        # http://localhost:3000 (two browser tabs work for testing;
+                   # or one normal + one incognito window)
+npm run build      # static export → out/
+npm start          # serve the built site locally
+
+npm run test:engine   # game-rules unit tests (no browser needed)
+npm run test:e2e      # two-headless-browser P2P test (needs `npm run build` first)
+npm run dict          # regenerate the IPA dictionary from CMUdict
 ```
 
-### Ngrok (for multiplayer)
+### Architecture
 
-To host games for remote players, you need a free ngrok account:
+| Piece | File | Notes |
+|---|---|---|
+| Game rules | `src/lib/engine.ts` | Pure state machine: placement rules, crossword detection, scoring, easter eggs, game over |
+| Networking | `src/lib/net.ts` | Trystero rooms + a tiny tagged-message protocol |
+| Dictionary | `src/lib/word-validation.ts` | Lazily fetches `public/data/cmudict-ipa.json` (~8 MB) at runtime |
+| UI | `src/app/page.tsx` + `src/components/` | Next.js 15 static export; host-authoritative rendering |
 
-1. Sign up at https://dashboard.ngrok.com (free)
-2. Copy your authtoken from the dashboard
-3. When you click "Host a Game" in the app, you'll be prompted to paste your authtoken
+The host validates every move with the real dictionary and broadcasts a
+compact state snapshot after each action; the guest sends move *requests*.
+One source of truth, no state reconciliation.
 
-#### Troubleshooting Multiplayer
+## Deploying
 
-If ngrok fails to start:
-- **VPN issues**: Disconnect your VPN temporarily - VPNs often block ngrok tunnels
-- **Firewall**: Check your firewall settings allow ngrok connections
-- **Network**: Ensure you have a stable internet connection
+The game is a static site — any static host works:
 
-## Running
+- **GitHub Pages** (configured): push to `main` and the included workflow
+  (`.github/workflows/deploy.yml`) builds and deploys `out/`. Enable
+  *Settings → Pages → Source: GitHub Actions* once. For a project page
+  (`<user>.github.io/ipa-scrabble`), the workflow sets
+  `NEXT_PUBLIC_BASE_PATH=/ipa-scrabble`; remove that env block for a root
+  domain or a `<user>.github.io` repo.
+- **Cloudflare Pages / Netlify**: build command `npm run build`, output
+  directory `out`. No base path needed.
 
-Start both the Next.js frontend and game service:
+## Known limitations
 
-```bash
-# Terminal 1: Start the game service
-npx tsx mini-services/scrabble-game-service/index.ts
+- Two players per game; no spectators.
+- No game resume: if a player closes the tab, the game is lost (rooms live
+  only in the two browsers).
+- P2P reliability depends on public relays for the initial handshake; once
+  connected, play is direct browser-to-browser.
+- The ː and ̃ modifier tiles can't appear in dictionary words, so words
+  containing them won't validate (they're 0-point spice).
 
-# Terminal 2: Start the frontend
-npm run dev
-```
+## Credits
 
-Then open http://localhost:3000
-
-## Building the Desktop App
-
-```bash
-npm run build:all
-```
-
-This creates distributable files in `dist/electron/`:
-- `IPA Scrabble-x.x.x-mac.zip` - Intel Macs
-- `IPA Scrabble-x.x.x-arm64-mac.zip` - Apple Silicon Macs (M1/M2/M3)
-
-## Publishing a Release
-
-```bash
-gh release create v0.0.1 "dist/electron/IPA Scrabble-1.0.0-mac.zip" "dist/electron/IPA Scrabble-1.0.0-arm64-mac.zip" --title "IPA Scrabble v0.0.1" --notes "Release notes here"
-```
+- **CMUdict**: Carnegie Mellon University Speech Group (CMU Public License)
+- **Trystero**: serverless WebRTC for the web (MIT)
+- **Next.js / React / Tailwind / shadcn-style UI / sonner / framer-motion**
