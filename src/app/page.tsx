@@ -203,6 +203,8 @@ export default function IPA_ScrabbleGame() {
   const [submitting, setSubmitting] = useState(false);
   const [easterEgg, setEasterEgg] = useState<EasterEggTrigger | null>(null);
   const [dictStatus, setDictStatus] = useState<DictionaryStatus>('idle');
+  const [relayCount, setRelayCount] = useState(0);
+  const [peerFound, setPeerFound] = useState(false);
 
   // Refs that must not trigger re-renders
   const myIdRef = useRef<string>(generatePlayerId());
@@ -251,6 +253,16 @@ export default function IPA_ScrabbleGame() {
       connRef.current?.leave();
     };
   }, []);
+
+  // Poll live relay count while a connection is pending (diagnostics)
+  useEffect(() => {
+    if (gamePhase !== 'playing' || peerConnected) return;
+    const timer = setInterval(() => {
+      setRelayCount(connRef.current?.getRelayCount() ?? 0);
+    }, 3000);
+    setRelayCount(connRef.current?.getRelayCount() ?? 0);
+    return () => clearInterval(timer);
+  }, [gamePhase, peerConnected]);
 
   // ------------------------------------------------------------- helpers
 
@@ -319,6 +331,7 @@ export default function IPA_ScrabbleGame() {
               guest.id = msg.pid;
               setPeerConnected(true);
               setOpponentLeft(false);
+              setPeerFound(true);
               setGameState(fromWire(toWire(room)));
               connRef.current?.send({ t: 'welcome', state: toWire(room) });
               toast.success(`${msg.name} reconnected`);
@@ -327,6 +340,7 @@ export default function IPA_ScrabbleGame() {
           }
           if (addGuest(room, msg.pid, msg.name)) {
             setPeerConnected(true);
+            setPeerFound(true);
             setGameState(fromWire(toWire(room)));
             connRef.current?.send({ t: 'welcome', state: toWire(room) });
             toast.success(`${msg.name} joined — game on!`);
@@ -372,6 +386,7 @@ export default function IPA_ScrabbleGame() {
       // Guest side
       if (msg.t === 'welcome' || msg.t === 'state') {
         setPeerConnected(true);
+        setPeerFound(true);
         setOpponentLeft(false);
         setGameState(fromWire(msg.state));
         if (msg.state.over) {
@@ -404,7 +419,8 @@ export default function IPA_ScrabbleGame() {
       code,
       (msg) => handleMessageRef.current(msg),
       handleOpponentLeft,
-      (err) => toast.error(`Connection error: ${err.message}`)
+      (err) => toast.error(`Connection error: ${err.message}`),
+      () => setPeerFound(true)
     );
     setIsHost(true);
     setInviteCode(code);
@@ -420,7 +436,8 @@ export default function IPA_ScrabbleGame() {
       code,
       (msg) => handleMessageRef.current(msg),
       handleOpponentLeft,
-      (err) => toast.error(`Connection error: ${err.message}`)
+      (err) => toast.error(`Connection error: ${err.message}`),
+      () => setPeerFound(true)
     );
     setIsHost(false);
     setInviteCode(code);
@@ -435,7 +452,7 @@ export default function IPA_ScrabbleGame() {
         clearInterval(timer);
         return;
       }
-      if (attempts > 15) {
+      if (attempts > 30) {
         clearInterval(timer);
         toast.error("Couldn't reach that game — is it still open?");
         backToLobbyRef.current();
@@ -569,6 +586,8 @@ export default function IPA_ScrabbleGame() {
     setSelectedTile(null);
     setPeerConnected(false);
     setOpponentLeft(false);
+    setPeerFound(false);
+    setRelayCount(0);
     setIsHost(false);
     setInviteCode('');
   }, []);
@@ -732,6 +751,8 @@ export default function IPA_ScrabbleGame() {
                   onCopy={copyInviteLink}
                   onShare={shareInvite}
                   isHost={isHost}
+                  peerFound={peerFound}
+                  relayCount={relayCount}
                 />
               ) : (
                 <ScrabbleBoard
@@ -828,12 +849,21 @@ const WaitingForOpponent: React.FC<{
   onCopy: () => void;
   onShare: () => void;
   isHost: boolean;
-}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost }) => {
+  peerFound: boolean;
+  relayCount: number;
+}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, relayCount }) => {
+  const statusLine = peerFound
+    ? 'Opponent found — establishing a direct connection…'
+    : relayCount > 0
+      ? `Connecting to relays (${relayCount} connected)…`
+      : 'Connecting to relays…';
+
   if (!isHost) {
     return (
       <div className="text-center py-12">
         <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-muted-foreground" />
         <p className="text-muted-foreground">Looking for the game…</p>
+        <p className="text-xs text-muted-foreground mt-2">{statusLine}</p>
         <p className="text-xs text-muted-foreground mt-2">
           Make sure your friend has hosted with code{' '}
           <span className="font-mono font-semibold">{inviteCode}</span>
@@ -846,6 +876,7 @@ const WaitingForOpponent: React.FC<{
     <div className="text-center py-8 space-y-4">
       <Loader2 className="w-10 h-10 animate-spin mx-auto text-muted-foreground" />
       <p className="font-semibold">Waiting for player 2 to join…</p>
+      <p className="text-xs text-muted-foreground">{statusLine}</p>
       <Alert className="text-left">
         <CheckCircle2 className="h-4 w-4" />
         <AlertDescription className="text-sm">

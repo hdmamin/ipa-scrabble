@@ -17,7 +17,7 @@
 //   host  → guest: {t:'egg', egg:EasterEggTrigger}            easter egg!
 //   both:          {t:'bye'}                                  leaving
 
-import { joinRoom } from 'trystero';
+import { joinRoom, getRelaySockets } from 'trystero';
 import type { Room, MessageAction } from 'trystero';
 import { EasterEggTrigger, Placement, WireState, ChallengeVerdict } from './engine';
 
@@ -49,6 +49,8 @@ export interface PeerConnection {
   send: (msg: AnyMessage) => void;
   /** Leave the room and tear everything down. */
   leave: () => Promise<void>;
+  /** How many signaling relays currently have an open socket (diagnostics). */
+  getRelayCount: () => number;
 }
 
 function normalizeRoomId(inviteCode: string): string {
@@ -63,7 +65,8 @@ export function connectToRoom(
   inviteCode: string,
   onMessage: (msg: AnyMessage) => void,
   onOpponentLeft: () => void,
-  onError?: (err: Error) => void
+  onError?: (err: Error) => void,
+  onPeerFound?: () => void
 ): PeerConnection {
   const room: Room = joinRoom(
     {
@@ -72,6 +75,10 @@ export function connectToRoom(
       // browser (handy for testing two tabs side by side).
       identity: 'none',
       maxUsers: MAX_USERS,
+      // Default picks 5 of ~20 relays (deterministically, same set on both
+      // clients). Widen the pool so a few dead/flaky relays on either side
+      // can't starve discovery.
+      relayConfig: { redundancy: 8 },
     },
     normalizeRoomId(inviteCode)
   );
@@ -79,6 +86,8 @@ export function connectToRoom(
   const channel: MessageAction<AnyMessage> = room.makeAction<AnyMessage>('game');
 
   channel.onMessage((msg) => onMessage(msg));
+
+  room.onPeerJoin(() => onPeerFound?.());
 
   room.onError((err) => {
     // Room-full is expected when a third person tries to crash a game
@@ -94,5 +103,7 @@ export function connectToRoom(
       });
     },
     leave: () => room.leave(),
+    getRelayCount: () =>
+      Object.values(getRelaySockets()).filter((s) => s.readyState === 1).length,
   };
 }
