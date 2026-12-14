@@ -33,6 +33,7 @@ export const IPA_TILES: IPATile[] = [
   { char: 'z', type: 'consonant', description: 'voiced alveolar fricative', points: 4, count: 2 },
   { char: 'j', type: 'consonant', description: 'palatal approximant', points: 4, count: 2 },
   { char: 'ʃ', type: 'consonant', description: 'voiceless postalveolar fricative', points: 4, count: 2 },
+  { char: 'w', type: 'consonant', description: 'labial-velar approximant', points: 2, count: 4 },
 
   // Rare consonants and special sounds (5-6 points)
   { char: 'θ', type: 'consonant', description: 'voiceless dental fricative', points: 5, count: 1 },
@@ -53,6 +54,8 @@ export const IPA_TILES: IPATile[] = [
   { char: 'i', type: 'vowel', description: 'close front', points: 1, count: 4 },
   { char: 'ɪ', type: 'vowel', description: 'near-close front', points: 1, count: 4 },
   { char: 'a', type: 'vowel', description: 'open front', points: 2, count: 4 },
+  { char: 'ʌ', type: 'vowel', description: 'open-mid back (as in "but")', points: 2, count: 4 },
+  { char: 'ʊ', type: 'vowel', description: 'near-close back (as in "book")', points: 2, count: 3 },
 
   // Mid-frequency vowels (2-3 points)
   { char: 'e', type: 'vowel', description: 'close-mid front', points: 2, count: 3 },
@@ -65,6 +68,7 @@ export const IPA_TILES: IPATile[] = [
   { char: 'ɑ', type: 'vowel', description: 'open back', points: 3, count: 2 },
   { char: 'ɔ', type: 'vowel', description: 'open-mid back', points: 3, count: 2 },
   { char: 'ɜ', type: 'vowel', description: 'open-mid central', points: 4, count: 1 },
+  { char: 'ɝ', type: 'vowel', description: 'r-colored vowel (as in "bird")', points: 4, count: 2 },
 
   // Modifiers - special tiles (0-2 points, but have powerup effects)
   { char: 'ˈ', type: 'modifier', description: 'primary stress', points: 0, count: 2 },
@@ -105,14 +109,14 @@ export const LINGUIST_NAMES = [
   'larson', 'haegeman', 'radford', 'chomsky-lasnik', 'may'
 ];
 
-// Easter egg words
+// Easter egg words (tile-spellable IPA; matched via dictionary English words)
 export const EASTER_EGG_WORDS = {
-  'wʌɡ': {
+  'wʌg': {
     name: 'wug',
     description: 'The famous wug test! Jean Berko Gleason would be proud.',
     effect: 'wug-rain'
   },
-  'tʃɒmski': {
+  't͡ʃɑmski': {
     name: 'Chomsky',
     description: '"Colorless green ideas sleep furiously"',
     effect: 'chomsky-reaction'
