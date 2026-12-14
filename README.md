@@ -23,20 +23,21 @@ renders it. There is no backend of ours anywhere.
 - First word must cover the center ★ (which counts as a double word).
 - Words run in a straight line, may cross existing words, and must connect
   to tiles already on the board.
-- Every word formed (including crosswords) is validated against
-  [CMUdict](http://cmusphinx.sourceforge.net/wiki/cmudict.php), converted to
-  tile-spellable IPA. Stress markers (ˈ ˌ) are optional.
+- **Classic trust rule**: words are *not* auto-validated. You play, your
+  opponent judges. Words are checked against
+  [CMUdict](http://cmusphinx.sourceforge.net/wiki/cmudict.php) (converted to
+  tile-spellable IPA) only when challenged. Stress markers (ˈ ˌ) are
+  optional and stripped before checking.
 - Bonus squares work like Scrabble: DL/TL multiply the letter, DW/TW the
   word — but only for tiles placed this turn.
 - Empty your rack to win: +50 "phoneme flush", plus your opponent's
   remaining tile values. If the bag runs out and both players pass, the
   highest score wins.
 - Exchange up to 3 tiles: place them on the board first, then hit Exchange.
-- **Challenge** re-checks the opponent's last word against the dictionary
-  and shows what it matched. Since moves are validated as they're played,
-  challenges almost always confirm the move — and a failed challenge costs
-  you your next turn (the classic penalty). If a bogus move ever does slip
-  through, the challenge retracts it.
+- **Challenge** is the word police: if you suspect a word isn't real, hit
+  Challenge Last Move. Bogus words get retracted (tiles return, score
+  reverses) and the mover loses their turn; if the word stands, *you* lose
+  your next turn. One challenge per move.
 
 ### Tiles
 

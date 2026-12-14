@@ -372,15 +372,13 @@ export async function playMove(
     return { ok: false, error: 'A word needs at least two sounds' };
   }
 
-  // Dictionary-validate every formed word
+  // CLASSIC RULE: no dictionary gate at play time. Words are trusted until
+  // challenged; the challenge re-checks them (see challengeMove).
   const words: WordResult[] = [];
   for (const run of validRuns) {
     const ipa = run.cells.map((c) => c.tile!.char).join('');
-    const englishWords = await validateIPAWord(ipa);
-    if (englishWords.length === 0) {
-      rollback(state, placements);
-      return { ok: false, error: `"${ipa}" is not a word` };
-    }
+    // Lookup runs only to feed easter-egg detection — it never gates the move.
+    const englishWords = await validateIPAWord(ipa).catch(() => [] as string[]);
     words.push({ word: ipa, englishWords, score: scoreRun(state.board, run, newKeys) });
   }
 
@@ -516,11 +514,11 @@ export interface ChallengeVerdict {
  * Challenge the last move: re-verify every word it formed against the
  * dictionary and confirm the tiles are still on the board.
  *
- * Because the engine validates moves at play time, challenges almost always
- * come back valid — a failed challenge costs the challenger their next turn
- * (the classic penalty). If a move somehow IS bogus (bug, desync, dictionary
- * quirk), it gets retracted: tiles return to the mover's rack, the score is
- * reversed, and the mover loses their turn.
+ * This is the classic mechanic — moves are NOT validated at play time, so
+ * the challenge is where word validity gets checked. If the move is bogus,
+ * it's retracted: tiles return to the mover's rack, the score is reversed,
+ * and the mover loses their turn. If the move stands, the challenger sits
+ * out their next turn.
  */
 export async function challengeMove(
   state: RoomState,

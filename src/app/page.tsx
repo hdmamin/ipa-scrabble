@@ -266,9 +266,9 @@ export default function IPA_ScrabbleGame() {
       return;
     }
     if (outcome.words && outcome.words.length > 0) {
-      const summary = outcome.words
-        .map((w) => `"${w.word}" (${w.englishWords[0]})`)
-        .join(' + ');
+      // Deliberately no English meanings here: showing them would leak
+      // whether the word validated. Meanings appear in challenge verdicts.
+      const summary = outcome.words.map((w) => `"${w.word}"`).join(' + ');
       toast.success(`${summary} — +${outcome.score} points`);
     }
     if (outcome.bingo) {

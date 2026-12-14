@@ -116,12 +116,15 @@
 1. Added 4 tiles (w ʌ ʊ ɝ) — required for the dictionary to be spellable;
    without them words like "wug", "but", "book", "bird" can't be played.
    → user: approved.
-2. Challenge re-added as an **audit** feature: re-validates the last move
-   against the dictionary, shows matches, classic failed-challenge penalty
-   (skip next turn), retracts bogus moves if one ever slips through.
-   → user: requested it back after learning how challenges work in real
-   Scrabble (host validates at play time, so challenges rarely catch
-   anything — noted honestly in UI tooltip + README).
+2. Challenge is now the **real classic mechanic** (user decision): moves are
+   NOT dictionary-validated at play time; the challenge is where validity is
+   checked. Bogus word challenged → retracted + mover loses turn; word
+   stands → challenger skips next turn. Structural rules (straight line,
+   gaps, center-first, connectivity) still enforce at play time — they're
+   about placement, not vocabulary. Play-time toasts deliberately omit
+   English meanings so they don't leak validity. Known wrinkle: a game-ending
+   play-out ends the game immediately, leaving no challenge window on the
+   final move (accepted for now).
 3. Deleted the Electron/desktop-app layer → user: approved.
 4. Pruned ~30 unused scaffold deps and the skills/ dir → user: approved.
 5. Kept ː and ̃ modifier tiles as 0-point filler; they can't appear in

@@ -141,19 +141,25 @@ async function main() {
     check('old tile did not re-trigger bonuses', s.players[0].score === 15, s.players[0].score);
   }
 
-  console.log('invalid word rejected');
+  console.log('classic rules: unvalidated play, challenge retracts');
   {
     const s = setup();
     const host = s.players[0];
     const z = tile('z'); const q = tile('q');
     host.tiles = [z, q];
+
     const r = await playMove(s, 'host-1', [
       { row: 7, col: 7, tileId: z.id },
       { row: 7, col: 8, tileId: q.id },
     ]);
-    check('non-word rejected', !r.ok && /not a word/.test(r.error ?? ''), r.error);
-    check('board rolled back', !s.board[7][7].tile && !s.board[7][8].tile);
-    check('rack intact after rejection', s.players[0].tiles.length === 2);
+    check('bogus word plays without validation', r.ok === true, r.error);
+    check('score committed tentatively', host.score > 0, host.score);
+
+    const v = await challengeMove(s, 'guest-1');
+    check('challenge retracts bogus word', v.valid === false && v.retracted === true, v);
+    check('score reversed', host.score === 0, host.score);
+    check('mover loses their turn', s.turnIndex === 1, s.turnIndex);
+    check('tiles returned to rack', host.tiles.some((t) => t.id === z.id) && host.tiles.some((t) => t.id === q.id));
   }
 
   console.log('bingo & game over');

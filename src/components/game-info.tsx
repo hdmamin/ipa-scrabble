@@ -134,8 +134,9 @@ const GameInfo: React.FC<GameInfoProps> = ({
                   Challenge Last Move
                 </Button>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  Re-checks their word against the dictionary. A failed challenge
-                  costs you your next turn.
+                  Suspect their word isn't real? Words aren't auto-checked —
+                  a successful challenge retracts it; a failed one costs you
+                  your next turn.
                 </p>
               </div>
             )}
