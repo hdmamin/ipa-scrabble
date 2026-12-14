@@ -239,6 +239,8 @@ export default function IPA_ScrabbleGame() {
   const autoJoinedRef = useRef(false);
   const opponentLeftRef = useRef(false);
   opponentLeftRef.current = opponentLeft;
+  const peerConnectedRef = useRef(false);
+  peerConnectedRef.current = peerConnected;
 
   const myNetId = myIdRef.current;
   const currentUser = gameState.players.find((p) => p.id === myNetId);
@@ -246,6 +248,13 @@ export default function IPA_ScrabbleGame() {
     gameState.gameStarted &&
     !gameState.gameOver &&
     gameState.players[gameState.currentPlayerIndex]?.id === myNetId;
+  // The challenge window is: it's YOUR turn, and the OPPONENT played last.
+  // (Previously inverted — it showed while the opponent was to move, i.e.
+  // right after YOUR move, where challenging is illegal anyway.)
+  const lastMoveRecord = gameState.moveHistory[gameState.moveHistory.length - 1];
+  const lastMoverIsOpponent =
+    !!lastMoveRecord &&
+    gameState.players[lastMoveRecord.playerIndex]?.id !== myNetId;
 
   // Load the dictionary in the background
   useEffect(() => {
@@ -367,13 +376,22 @@ export default function IPA_ScrabbleGame() {
             // so match by name and re-seat them.
             const guest = room.players[1];
             if (guest && guest.name === msg.name) {
-              guest.id = msg.pid;
+              // Same pid = the same session re-announcing (its retry loop can
+              // overlap the welcome). Reseat + re-welcome silently; only a
+              // genuinely new session (refresh → new pid) counts as a
+              // reconnection worth a toast.
+              const isSameSession = guest.id === msg.pid;
+              if (!isSameSession) {
+                guest.id = msg.pid;
+                setOpponentLeft(false);
+                setPeerFound(true);
+              }
               setPeerConnected(true);
-              setOpponentLeft(false);
-              setPeerFound(true);
               setGameState(fromWire(toWire(room)));
               connRef.current?.send({ t: 'welcome', state: toWire(room) });
-              toast.success(`${msg.name} reconnected`);
+              if (!isSameSession) {
+                toast.success(`${msg.name} reconnected`);
+              }
               return;
             }
             // Old opponent is genuinely gone: a new player can take the seat
@@ -504,7 +522,7 @@ export default function IPA_ScrabbleGame() {
     let attempts = 0;
     const timer = setInterval(() => {
       attempts++;
-      if (phaseRef.current !== 'playing') {
+      if (phaseRef.current !== 'playing' || peerConnectedRef.current) {
         clearInterval(timer);
         return;
       }
@@ -877,8 +895,8 @@ export default function IPA_ScrabbleGame() {
               onChallenge={
                 gameState.gameStarted &&
                 !gameState.gameOver &&
-                gameState.moveHistory.length > 0 &&
-                !isMyTurn
+                isMyTurn &&
+                lastMoverIsOpponent
                   ? handleChallenge
                   : undefined
               }
