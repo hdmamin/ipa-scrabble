@@ -24,6 +24,17 @@ import { EasterEggTrigger, Placement, WireState, ChallengeVerdict } from './engi
 const APP_ID = 'hdmamin/ipa-scrabble';
 const MAX_USERS = 2;
 
+// TURN servers are the universal fix for restrictive NATs (CGNAT, corporate
+// networks): when two browsers can't link directly, traffic relays through
+// this server instead. Empty = direct-connection only. To use one, add an
+// entry here, e.g. a self-hosted coturn on a small VPS:
+//
+//   { urls: 'turn:turn.example.com:3478', username: 'scrabble', credential: '…' }
+//
+// Note: credentials in a static site are public by nature — fine for a
+// game among friends; rate-limit on the TURN side if worried.
+const TURN_SERVERS: { urls: string; username?: string; credential?: string }[] = [];
+
 export type GameCommand =
   | { kind: 'move'; placements: Placement[] }
   | { kind: 'pass' }
@@ -79,6 +90,8 @@ export function connectToRoom(
       // clients). Widen the pool so a few dead/flaky relays on either side
       // can't starve discovery.
       relayConfig: { redundancy: 8 },
+      // TURN fallback for restrictive NATs (see TURN_SERVERS above)
+      ...(TURN_SERVERS.length > 0 ? { turnConfig: TURN_SERVERS } : {}),
     },
     normalizeRoomId(inviteCode)
   );

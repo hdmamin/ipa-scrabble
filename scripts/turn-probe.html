@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>TURN probe</title>
+<script type="importmap">
+{
+  "imports": {
+    "trystero": "/node_modules/trystero/dist/index.mjs",
+    "@trystero-p2p/nostr": "/node_modules/@trystero-p2p/nostr/dist/index.mjs",
+    "@trystero-p2p/core": "/node_modules/@trystero-p2p/core/dist/index.mjs"
+  }
+}
+</script>
+</head>
+<body>
+<pre id="log"></pre>
+<script type="module">
+import { joinRoom } from 'trystero';
+
+const params = new URLSearchParams(location.search);
+const role = params.get('role');           // 'a' or 'b'
+const roomName = params.get('room');
+const candidate = JSON.parse(params.get('candidate'));
+
+window.__probe = { status: 'starting', errors: [] };
+const log = (m) => {
+  window.__probe.status = m;
+  document.getElementById('log').textContent += m + '\n';
+};
+
+try {
+  const room = joinRoom({
+    appId: 'probe/turn-connectivity',
+    identity: 'none',
+    // Force relay-only: the connection succeeds ONLY if TURN works
+    rtcConfig: { iceTransportPolicy: 'relay' },
+    turnConfig: [candidate],
+  }, roomName);
+
+  const ping = room.makeAction('ping');
+
+  room.onError((err) => {
+    window.__probe.errors.push(`${err.code}: ${err.message}`);
+    log('error ' + err.code + ': ' + err.message);
+  });
+
+  ping.onMessage(() => {
+    window.__probe.status = 'ok';
+    log('PONG received — TURN relay works');
+  });
+
+  if (role === 'b') {
+    // Give discovery a moment, then ping
+    setTimeout(() => ping.send('ping').catch((e) => log('send failed: ' + e.message)), 5000);
+  }
+} catch (e) {
+  window.__probe.errors.push(String(e));
+  log('exception: ' + e.message);
+}
+</script>
+</body>
+</html>
