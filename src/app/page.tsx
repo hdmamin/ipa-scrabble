@@ -243,7 +243,6 @@ export default function IPA_ScrabbleGame() {
     } catch {
       sessionStorage.removeItem(SESSION_KEY);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Tear down the connection on unmount
