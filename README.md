@@ -4,10 +4,11 @@ Play Scrabble with the International Phonetic Alphabet — against a friend,
 anywhere, with **no server, no accounts, and nothing to install**. Both
 players just open the same URL.
 
-Peer-to-peer via [Trystero](https://github.com/dmotz/trystero): browsers
-connect directly over WebRTC using free public relays for the handshake. The
-host's browser runs the game and validates every move; the guest's browser
-renders it. There is no backend of ours anywhere.
+Game traffic flows through public nostr relays (the same free infrastructure
+the Nostr protocol uses for decentralized messaging), encrypted end-to-end
+with a key derived from the invite code. Relay operators see only
+ciphertext. This works from any network — unlike peer-to-peer WebRTC,
+which restrictive networks (CGNAT, corporate firewalls) can block.
 
 ## How to play
 
@@ -65,7 +66,7 @@ npm run dict          # regenerate the IPA dictionary from CMUdict
 | Piece | File | Notes |
 |---|---|---|
 | Game rules | `src/lib/engine.ts` | Pure state machine: placement rules, crossword detection, scoring, easter eggs, game over |
-| Networking | `src/lib/net.ts` | Trystero rooms + a tiny tagged-message protocol |
+| Networking | `src/lib/net.ts` | nostr-relay transport: encrypted messages over public relays, heartbeat presence |
 | Dictionary | `src/lib/word-validation.ts` | Lazily fetches `public/data/cmudict-ipa.json` (~8 MB) at runtime |
 | UI | `src/app/page.tsx` + `src/components/` | Next.js 15 static export; host-authoritative rendering |
 
@@ -90,15 +91,19 @@ The game is a static site — any static host works:
 
 - Two players per game; no spectators.
 - Guest resume works (refresh/rejoin re-seats you mid-game), but a game is
-  lost if the **host** closes their tab — rooms live only in the two
-  browsers, and the host is the authority.
-- P2P reliability depends on public relays for the initial handshake; once
-  connected, play is direct browser-to-browser.
+  lost if the **host** closes their tab — the host is the authority and the
+  game lives in their browser.
+- Connectivity depends on the public nostr relays being up (they are
+  free, decentralized infrastructure with no SLA). Messages are encrypted
+  end-to-end; the invite code is the secret that unlocks the game room.
 - The ː and ̃ modifier tiles can't appear in dictionary words, so words
   containing them won't validate (they're 0-point spice).
 
 ## Credits
 
 - **CMUdict**: Carnegie Mellon University Speech Group (CMU Public License)
-- **Trystero**: serverless WebRTC for the web (MIT)
+- **Trystero** → removed: browsers behind restrictive NATs can't complete
+  direct WebRTC links, and no browser exposes Tailscale interfaces as ICE
+  candidates. Game messages now ride public nostr relays instead.
+- **nostr-tools**: the nostr protocol implementation (MIT)
 - **Next.js / React / Tailwind / shadcn-style UI / sonner / framer-motion**

@@ -860,7 +860,7 @@ const WaitingForOpponent: React.FC<{
   canShare: boolean;
 }> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, relayCount, canShare }) => {
   const statusLine = peerFound
-    ? 'Opponent found — establishing a direct connection…'
+    ? 'Opponent found — syncing game state…'
     : relayCount > 0
       ? `Connecting to relays (${relayCount} connected)…`
       : 'Connecting to relays…';
