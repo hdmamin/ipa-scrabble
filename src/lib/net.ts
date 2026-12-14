@@ -203,48 +203,54 @@ export function connectToRoom(
   const outbox: AnyMessage[] = [];
   const stats = { sent: 0, received: 0, decryptFailures: 0 };
 
-  const filter: Filter = { kinds: [EVENT_KIND], [`#${ROOM_TAG}`]: [roomId] };
+  const filter: Filter = {
+    kinds: [EVENT_KIND],
+    [`#${ROOM_TAG}`]: [roomId],
+    // Only live messages: relays that store ephemeral kinds must not flood
+    // a (re)joining client with stale events.
+    since: Math.floor(Date.now() / 1000) - 2,
+  };
 
-  const sub = pool.subscribeMany(RELAYS, filter, {
-    onevent: (ev: Event) => {
-      if (closed || ev.pubkey === selfPubkey) return;
-      if (seenIds.has(ev.id)) return;
-      seenIds.add(ev.id);
-      if (seenIds.size > 5000) seenIds.clear();
+  const subHandler = (ev: Event) => {
+    if (closed || ev.pubkey === selfPubkey) return;
+    if (seenIds.has(ev.id)) return;
+    seenIds.add(ev.id);
+    if (seenIds.size > 5000) seenIds.clear();
 
-      const now = Math.floor(Date.now() / 1000);
-      if (
-        ev.created_at < now - MAX_SKEW_PAST_S ||
-        ev.created_at > now + MAX_SKEW_FUTURE_S
-      ) {
-        return; // stale or clock-skewed replay
-      }
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      ev.created_at < now - MAX_SKEW_PAST_S ||
+      ev.created_at > now + MAX_SKEW_FUTURE_S
+    ) {
+      return; // stale or clock-skewed replay
+    }
 
-      lastRx = Date.now();
-      opponentGone = false; // any traffic means they're back
-      stats.received += 1;
-      if (!everReceived) {
-        everReceived = true;
-        onPeerFound?.();
-      }
+    lastRx = Date.now();
+    opponentGone = false; // any traffic means they're back
+    stats.received += 1;
+    if (!everReceived) {
+      everReceived = true;
+      onPeerFound?.();
+    }
 
-      getKey()
-        .then((key) => decryptMsg(key, ev.content))
-        .then((msg) => {
-          if (!msg) {
-            stats.decryptFailures += 1;
-            if (stats.decryptFailures <= 3) {
-              console.error(
-                `[nostr] undecryptable message received (${stats.decryptFailures} total) — key mismatch?`
-              );
-            }
-            return;
+    getKey()
+      .then((key) => decryptMsg(key, ev.content))
+      .then((msg) => {
+        if (!msg) {
+          stats.decryptFailures += 1;
+          if (stats.decryptFailures <= 3) {
+            console.error(
+              `[nostr] undecryptable message received (${stats.decryptFailures} total) — key mismatch?`
+            );
           }
-          if (!closed) onMessage(msg);
-        })
-        .catch(() => {});
-    },
-  });
+          return;
+        }
+        if (!closed) onMessage(msg);
+      })
+      .catch(() => {});
+  };
+
+  let sub = pool.subscribeMany(RELAYS, filter, { onevent: subHandler });
 
   const publishOnce = async (msg: AnyMessage) => {
     const key = await getKey();
@@ -298,6 +304,25 @@ export function connectToRoom(
     stats.sent += 1;
   };
 
+  // Self-heal: if the subscription silently dies (relay WS drop, proxy
+  // hiccup), silence is the only symptom. After 45s of quiet, tear it down
+  // and rebuild — this also re-establishes connections to any relay that
+  // fell out of the pool.
+  let lastResub = Date.now();
+  const resubscribe = () => {
+    if (closed) return;
+    try {
+      sub.close();
+    } catch {
+      /* already dead */
+    }
+    sub = pool.subscribeMany(RELAYS, { ...filter, since: Math.floor(Date.now() / 1000) - 2 }, {
+      onevent: subHandler,
+    });
+    lastResub = Date.now();
+    console.warn('[nostr] quiet for 45s — resubscribed');
+  };
+
   // Heartbeat: keeps presence alive and detects a vanished opponent.
   // Note: we deliberately do NOT stop pinging after declaring someone
   // gone — if they come back (or were merely background-throttled),
@@ -305,7 +330,11 @@ export function connectToRoom(
   const heartbeat = setInterval(() => {
     if (closed) return;
     send({ t: 'ping' });
-    if (everReceived && !opponentGone && Date.now() - lastRx > TIMEOUT_MS) {
+    const quiet = Date.now() - lastRx;
+    if (everReceived && !opponentGone && quiet > 45_000 && Date.now() - lastResub > 60_000) {
+      resubscribe();
+    }
+    if (everReceived && !opponentGone && quiet > TIMEOUT_MS) {
       opponentGone = true;
       onOpponentLeft();
     }

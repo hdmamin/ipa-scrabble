@@ -279,9 +279,10 @@ export default function IPA_ScrabbleGame() {
     };
   }, []);
 
-  // Poll relay + message stats while a connection is pending (diagnostics)
+  // Poll relay + message stats while in a game (diagnostics — visible on
+  // the waiting screens and as a tiny header counter during play)
   useEffect(() => {
-    if (gamePhase !== 'playing' || peerConnected) return;
+    if (gamePhase !== 'playing') return;
     const tick = () => {
       const stats = connRef.current?.getStats();
       if (stats) {
@@ -289,7 +290,7 @@ export default function IPA_ScrabbleGame() {
         setConnStats({ sent: stats.sent, received: stats.received, decryptFailures: stats.decryptFailures });
       }
     };
-    const timer = setInterval(tick, 3000);
+    const timer = setInterval(tick, peerConnected ? 5000 : 3000);
     tick();
     return () => clearInterval(timer);
   }, [gamePhase, peerConnected]);
@@ -798,6 +799,15 @@ export default function IPA_ScrabbleGame() {
             <Badge variant={peerConnected ? 'default' : 'destructive'}>
               {peerConnected ? 'Connected' : opponentLeft ? 'Opponent left' : 'Connecting…'}
             </Badge>
+            {gameState.gameStarted && (
+              <span
+                className="text-[10px] text-muted-foreground font-mono"
+                title="Messages sent (↑) / received (↓) via relays this session"
+              >
+                ↑{connStats.sent} ↓{connStats.received}
+                {connStats.decryptFailures > 0 ? ` ✕${connStats.decryptFailures}` : ''}
+              </span>
+            )}
           </div>
         </div>
       </header>
