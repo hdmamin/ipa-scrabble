@@ -115,20 +115,30 @@
 
 1. Added 4 tiles (w ʌ ʊ ɝ) — required for the dictionary to be spellable;
    without them words like "wug", "but", "book", "bird" can't be played.
-2. Removed the Challenge button entirely — the host now validates every move
-   against the dictionary at play time, so challenges have nothing to catch.
-3. Deleted the Electron/desktop-app layer — it existed only to run the local
-   server + ngrok; with static hosting it has no purpose.
-4. Deleted scaffold leftovers (skills/, examples/, prisma, unused shadcn
-   components + ~30 unused deps). Reversible via git history.
+   → user: approved.
+2. Challenge re-added as an **audit** feature: re-validates the last move
+   against the dictionary, shows matches, classic failed-challenge penalty
+   (skip next turn), retracts bogus moves if one ever slips through.
+   → user: requested it back after learning how challenges work in real
+   Scrabble (host validates at play time, so challenges rarely catch
+   anything — noted honestly in UI tooltip + README).
+3. Deleted the Electron/desktop-app layer → user: approved.
+4. Pruned ~30 unused scaffold deps and the skills/ dir → user: approved.
 5. Kept ː and ̃ modifier tiles as 0-point filler; they can't appear in
    dictionary words (no wildcard semantics). Noted in README limitations.
+6. Guest resume implemented (refresh → sessionStorage auto-rejoin → host
+   re-seats by name). E2E-tested. Host-side resume is impossible without
+   infrastructure (host is the authority) — documented.
+7. Trystero roles() plugin: skipped — it gates makeState/authority
+   machinery we don't use; adopting it meaningfully would mean rewriting
+   the message protocol, and cheating isn't a concern for this game.
 
 ## Known limitations / future ideas (not implemented)
 
-- No game resume after a tab closes (rooms live only in the two browsers).
+- No game resume if the HOST closes the tab (guest resume works).
 - No guest-side pre-validation of moves (guest waits for host verdict;
    usually <1s over P2P).
-- Possible future: Trystero `roles()` plugin for cryptographic host
-  authority; passive relay peer to keep room warm; single-player mode;
-   suggestions/hints UI using the dictionary.
+- "Classic mode" (no play-time validation; challenges become the real
+   mechanic) — would restore tournament-style challenge tension; bigger
+   change, deliberately deferred.
+- Possible future: passive relay peer to keep room warm; single-player mode.

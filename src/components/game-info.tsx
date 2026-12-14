@@ -6,13 +6,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Trophy, Clock, RotateCcw, Shuffle, Flag, Package } from 'lucide-react';
+import { Trophy, Clock, RotateCcw, Shuffle, Flag, Lightbulb, Package } from 'lucide-react';
 
 interface GameInfoProps {
   gameState: GameState;
   currentUserId: string;
   onPass?: () => void;
   onExchange?: () => void;
+  onChallenge?: () => void;
   onResign?: () => void;
   isCurrentPlayerTurn?: boolean;
 }
@@ -22,6 +23,7 @@ const GameInfo: React.FC<GameInfoProps> = ({
   currentUserId,
   onPass,
   onExchange,
+  onChallenge,
   onResign,
   isCurrentPlayerTurn = true
 }) => {
@@ -118,6 +120,25 @@ const GameInfo: React.FC<GameInfoProps> = ({
                 );
               })}
             </div>
+
+            {/* Challenge — available while waiting for the opponent's move */}
+            {onChallenge && (
+              <div className="pt-2 border-t">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onChallenge}
+                  className="w-full"
+                >
+                  <Lightbulb className="w-4 h-4 mr-1" />
+                  Challenge Last Move
+                </Button>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Re-checks their word against the dictionary. A failed challenge
+                  costs you your next turn.
+                </p>
+              </div>
+            )}
 
             {/* Action buttons */}
             {isCurrentPlayerTurn && (

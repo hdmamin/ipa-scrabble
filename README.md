@@ -32,6 +32,11 @@ renders it. There is no backend of ours anywhere.
   remaining tile values. If the bag runs out and both players pass, the
   highest score wins.
 - Exchange up to 3 tiles: place them on the board first, then hit Exchange.
+- **Challenge** re-checks the opponent's last word against the dictionary
+  and shows what it matched. Since moves are validated as they're played,
+  challenges almost always confirm the move — and a failed challenge costs
+  you your next turn (the classic penalty). If a bogus move ever does slip
+  through, the challenge retracts it.
 
 ### Tiles
 
@@ -83,8 +88,9 @@ The game is a static site — any static host works:
 ## Known limitations
 
 - Two players per game; no spectators.
-- No game resume: if a player closes the tab, the game is lost (rooms live
-  only in the two browsers).
+- Guest resume works (refresh/rejoin re-seats you mid-game), but a game is
+  lost if the **host** closes their tab — rooms live only in the two
+  browsers, and the host is the authority.
 - P2P reliability depends on public relays for the initial handshake; once
   connected, play is direct browser-to-browser.
 - The ː and ̃ modifier tiles can't appear in dictionary words, so words

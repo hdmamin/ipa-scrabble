@@ -167,6 +167,20 @@ async function main() {
       (await guestPage.locator('text=/Your Tiles|wins|tie/i').count()) > 0;
     check('guest still in a coherent game state', guestStillInGame);
 
+    // --- resume: guest refreshes, auto-rejoins, host re-seats them ---
+    console.log('guest refresh + auto-rejoin...');
+    await guestPage.reload();
+    await guestPage.waitForSelector('text=Your Tiles', { timeout: 45000 });
+    check('guest auto-rejoined after refresh', true);
+
+    // Host should flip back from "Opponent left" to Connected
+    await hostPage.waitForSelector('text=Connected', { timeout: 30000 });
+    check('host sees guest reconnected', true);
+
+    // Guest rack should be intact (7 tiles, same game)
+    const guestRack = await guestPage.locator('div.bg-gradient-to-br.from-amber-50 button').count();
+    check('guest rack intact after rejoin', guestRack === 7, guestRack);
+
     // Guest sees the connection badge as connected
     await guestPage.waitForSelector('text=Connected', { timeout: 5000 });
     check('guest shows Connected', true);

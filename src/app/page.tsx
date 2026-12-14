@@ -30,6 +30,7 @@ import {
   playMove,
   passTurn,
   exchangeTiles,
+  challengeMove,
   resign,
   toWire,
   fromWire,
@@ -38,6 +39,7 @@ import {
   MoveOutcome,
   EasterEggTrigger,
   Placement,
+  ChallengeVerdict,
 } from '@/lib/engine';
 import { connectToRoom, PeerConnection, GameCommand, AnyMessage } from '@/lib/net';
 import {
@@ -51,6 +53,9 @@ import { AnimatePresence } from 'framer-motion';
 import { Toaster } from '@/components/ui/sonner';
 
 type GamePhase = 'lobby' | 'playing' | 'game-over';
+
+// Session marker for guest auto-rejoin after a refresh
+const SESSION_KEY = 'ipa-scrabble-session';
 
 function generateInviteCode(): string {
   const name1 = LINGUIST_NAMES[Math.floor(Math.random() * LINGUIST_NAMES.length)];
@@ -205,6 +210,8 @@ export default function IPA_ScrabbleGame() {
   const connRef = useRef<PeerConnection | null>(null);
   const phaseRef = useRef<GamePhase>('lobby');
   phaseRef.current = gamePhase;
+  const backToLobbyRef = useRef<() => void>(() => {});
+  const autoJoinedRef = useRef(false);
 
   const myNetId = myIdRef.current;
   const currentUser = gameState.players.find((p) => p.id === myNetId);
@@ -221,6 +228,22 @@ export default function IPA_ScrabbleGame() {
       /* status badge covers it */
     });
     return unsubscribe;
+  }, []);
+
+  // Auto-rejoin a game after a guest refresh
+  useEffect(() => {
+    if (autoJoinedRef.current) return;
+    autoJoinedRef.current = true;
+    try {
+      const saved = sessionStorage.getItem(SESSION_KEY);
+      if (saved) {
+        const { code, name } = JSON.parse(saved) as { code: string; name: string };
+        if (code && name) handleJoinGameRef.current(code, name);
+      }
+    } catch {
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Tear down the connection on unmount
@@ -257,6 +280,20 @@ export default function IPA_ScrabbleGame() {
     }
   }, []);
 
+  const showChallengeVerdict = useCallback((verdict: ChallengeVerdict) => {
+    const list = verdict.words
+      .map((w) => `"${w.word}"${w.englishWords.length ? ` (${w.englishWords[0]})` : ''}`)
+      .join(', ');
+    if (verdict.valid) {
+      toast.warning(
+        `Challenge failed — the move stands: ${list}. You'll sit out your next turn.`,
+        { duration: 8000 }
+      );
+    } else if (verdict.retracted) {
+      toast.error(`Challenge successful! Move retracted: ${list || 'invalid word'}`);
+    }
+  }, []);
+
   const handleOpponentLeft = useCallback(() => {
     setPeerConnected(false);
     setOpponentLeft(true);
@@ -275,7 +312,20 @@ export default function IPA_ScrabbleGame() {
         if (!room) return;
 
         if (msg.t === 'hello') {
-          if (room.players.length >= 2) return; // game already running
+          if (room.players.length >= 2) {
+            // Possible reconnection after a refresh: the guest's pid changed,
+            // so match by name and re-seat them.
+            const guest = room.players[1];
+            if (guest && guest.name === msg.name) {
+              guest.id = msg.pid;
+              setPeerConnected(true);
+              setOpponentLeft(false);
+              setGameState(fromWire(toWire(room)));
+              connRef.current?.send({ t: 'welcome', state: toWire(room) });
+              toast.success(`${msg.name} reconnected`);
+            }
+            return;
+          }
           if (addGuest(room, msg.pid, msg.name)) {
             setPeerConnected(true);
             setGameState(fromWire(toWire(room)));
@@ -287,13 +337,22 @@ export default function IPA_ScrabbleGame() {
 
         if (msg.t === 'cmd') {
           const cmd: GameCommand = msg.cmd;
-          let outcome: MoveOutcome;
+          let outcome: MoveOutcome | undefined;
           if (cmd.kind === 'move') {
             outcome = await playMove(room, msg.pid, cmd.placements);
           } else if (cmd.kind === 'pass') {
             outcome = passTurn(room, msg.pid);
           } else if (cmd.kind === 'exchange') {
             outcome = exchangeTiles(room, msg.pid, cmd.tileIds);
+          } else if (cmd.kind === 'challenge') {
+            const verdict = await challengeMove(room, msg.pid);
+            if (verdict.error) {
+              connRef.current?.send({ t: 'reject', reason: verdict.error });
+              return;
+            }
+            connRef.current?.send({ t: 'verdict', verdict });
+            broadcastState();
+            return;
           } else {
             outcome = resign(room, msg.pid);
           }
@@ -314,13 +373,17 @@ export default function IPA_ScrabbleGame() {
       // Guest side
       if (msg.t === 'welcome' || msg.t === 'state') {
         setPeerConnected(true);
+        setOpponentLeft(false);
         setGameState(fromWire(msg.state));
         if (msg.state.over) {
+          sessionStorage.removeItem(SESSION_KEY);
           setGamePhase('game-over');
         }
       } else if (msg.t === 'reject') {
         setSubmitting(false);
         toast.error(msg.reason);
+      } else if (msg.t === 'verdict') {
+        showChallengeVerdict(msg.verdict);
       } else if (msg.t === 'egg') {
         setEasterEgg(msg.egg);
       }
@@ -330,6 +393,7 @@ export default function IPA_ScrabbleGame() {
 
   const handleMessageRef = useRef(handleMessage);
   handleMessageRef.current = handleMessage;
+  const handleJoinGameRef = useRef<(code: string, name: string) => void>(() => {});
 
   // ------------------------------------------------------------- lobby actions
 
@@ -350,6 +414,9 @@ export default function IPA_ScrabbleGame() {
   }, [handleOpponentLeft]);
 
   const handleJoinGame = useCallback((code: string, playerName: string) => {
+    // Remember the session so a refresh can rejoin automatically
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ code, name: playerName }));
+
     connRef.current = connectToRoom(
       code,
       (msg) => handleMessageRef.current(msg),
@@ -361,18 +428,25 @@ export default function IPA_ScrabbleGame() {
     setGamePhase('playing');
 
     // Announce ourselves until the host welcomes us (they may still be
-    // setting up the room). Give up after ~30s.
+    // setting up the room, or we may be rejoining after a refresh).
     let attempts = 0;
     const timer = setInterval(() => {
       attempts++;
-      if (phaseRef.current !== 'playing' || attempts > 15) {
+      if (phaseRef.current !== 'playing') {
         clearInterval(timer);
+        return;
+      }
+      if (attempts > 15) {
+        clearInterval(timer);
+        toast.error("Couldn't reach that game — is it still open?");
+        backToLobbyRef.current();
         return;
       }
       connRef.current?.send({ t: 'hello', pid: myIdRef.current, name: playerName });
     }, 2000);
     connRef.current.send({ t: 'hello', pid: myIdRef.current, name: playerName });
   }, [handleOpponentLeft]);
+  handleJoinGameRef.current = handleJoinGame;
 
   // ------------------------------------------------------------- game actions
 
@@ -409,10 +483,23 @@ export default function IPA_ScrabbleGame() {
 
   const sendCommand = useCallback(
     async (cmd: GameCommand) => {
-      clearMove();
+      if (cmd.kind !== 'challenge') clearMove();
       if (isHost) {
         const room = roomRef.current;
         if (!room) return;
+
+        if (cmd.kind === 'challenge') {
+          const verdict = await challengeMove(room, myIdRef.current);
+          if (verdict.error) {
+            toast.error(verdict.error);
+            return;
+          }
+          showChallengeVerdict(verdict);
+          setGameState(fromWire(toWire(room)));
+          broadcastState();
+          return;
+        }
+
         let outcome: MoveOutcome;
         if (cmd.kind === 'move') {
           outcome = await playMove(room, myIdRef.current, cmd.placements);
@@ -436,7 +523,7 @@ export default function IPA_ScrabbleGame() {
         connRef.current?.send({ t: 'cmd', pid: myIdRef.current, cmd });
       }
     },
-    [isHost, applyOutcome, broadcastState, clearMove]
+    [isHost, applyOutcome, broadcastState, clearMove, showChallengeVerdict]
   );
 
   const handlePlayMove = useCallback(() => {
@@ -461,6 +548,10 @@ export default function IPA_ScrabbleGame() {
     toast.info('Turn passed');
   }, [sendCommand]);
 
+  const handleChallenge = useCallback(() => {
+    sendCommand({ kind: 'challenge' });
+  }, [sendCommand]);
+
   const handleResign = useCallback(() => {
     if (!window.confirm('Resign this game? Your opponent will win.')) return;
     sendCommand({ kind: 'resign' });
@@ -472,6 +563,7 @@ export default function IPA_ScrabbleGame() {
     connRef.current?.leave();
     connRef.current = null;
     roomRef.current = null;
+    sessionStorage.removeItem(SESSION_KEY);
     setGamePhase('lobby');
     setGameState(createEmptyGame());
     setPending([]);
@@ -481,6 +573,7 @@ export default function IPA_ScrabbleGame() {
     setIsHost(false);
     setInviteCode('');
   }, []);
+  backToLobbyRef.current = backToLobby;
 
   // ------------------------------------------------------------- invite sharing
 
@@ -616,6 +709,14 @@ export default function IPA_ScrabbleGame() {
               currentUserId={myNetId}
               onPass={isMyTurn ? handlePass : undefined}
               onExchange={isMyTurn ? handleExchange : undefined}
+              onChallenge={
+                gameState.gameStarted &&
+                !gameState.gameOver &&
+                gameState.moveHistory.length > 0 &&
+                !isMyTurn
+                  ? handleChallenge
+                  : undefined
+              }
               onResign={handleResign}
               isCurrentPlayerTurn={isMyTurn}
             />

@@ -9,16 +9,17 @@
 // connections when using ephemeral identity.
 //
 //   guest → host:  {t:'hello', pid, name}                     announce yourself
-//   guest → host:  {t:'cmd', pid, cmd:{kind:'move'|'pass'|'exchange'|'resign', ...}}
+//   guest → host:  {t:'cmd', pid, cmd:{kind:'move'|'pass'|'exchange'|'challenge'|'resign', ...}}
 //   host  → guest: {t:'welcome', state:WireState}             game started
 //   host  → guest: {t:'state', state:WireState}               after every action
 //   host  → guest: {t:'reject', reason:string}                illegal move
+//   host  → guest: {t:'verdict', verdict}                     challenge result
 //   host  → guest: {t:'egg', egg:EasterEggTrigger}            easter egg!
 //   both:          {t:'bye'}                                  leaving
 
 import { joinRoom } from 'trystero';
 import type { Room, MessageAction } from 'trystero';
-import { EasterEggTrigger, Placement, WireState } from './engine';
+import { EasterEggTrigger, Placement, WireState, ChallengeVerdict } from './engine';
 
 const APP_ID = 'hdmamin/ipa-scrabble';
 const MAX_USERS = 2;
@@ -27,12 +28,14 @@ export type GameCommand =
   | { kind: 'move'; placements: Placement[] }
   | { kind: 'pass' }
   | { kind: 'exchange'; tileIds: string[] }
+  | { kind: 'challenge' }
   | { kind: 'resign' };
 
 export type HostMessage =
   | { t: 'welcome'; state: WireState }
   | { t: 'state'; state: WireState }
   | { t: 'reject'; reason: string }
+  | { t: 'verdict'; verdict: ChallengeVerdict }
   | { t: 'egg'; egg: EasterEggTrigger };
 
 export type GuestMessage =

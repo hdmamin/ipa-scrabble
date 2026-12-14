@@ -43,6 +43,21 @@ export interface RoomState {
   winner: Player | null;
   history: MoveRecord[];
   consecutivePasses: number;
+  /** Players who must sit out their next turn (failed-challenge penalty). */
+  skips: string[];
+  /** Index of the last move that was challenged (one challenge per move). */
+  lastChallengedMove: number;
+}
+
+/** Advance to the next player, honoring skip penalties. */
+function advanceTurn(state: RoomState) {
+  const n = state.players.length;
+  for (let i = 0; i < n; i++) {
+    state.turnIndex = (state.turnIndex + 1) % n;
+    const player = state.players[state.turnIndex];
+    if (!state.skips.includes(player.id)) break;
+    state.skips = state.skips.filter((id) => id !== player.id);
+  }
 }
 
 export interface Placement {
@@ -84,6 +99,8 @@ export function createRoomState(hostId: string, hostName: string): RoomState {
     winner: null,
     history: [],
     consecutivePasses: 0,
+    skips: [],
+    lastChallengedMove: -1,
   };
 }
 
@@ -394,6 +411,7 @@ export async function playMove(
     words: words.map((w) => w.word),
   });
   state.consecutivePasses = 0;
+  state.lastChallengedMove = -1;
 
   // Game over: a player who empties their rack wins, plus the opponent's
   // remaining tile values
@@ -408,7 +426,7 @@ export async function playMove(
     return { ok: true, score, words, bingo, easterEgg, gameOver: true };
   }
 
-  state.turnIndex = (state.turnIndex + 1) % state.players.length;
+  advanceTurn(state);
   return { ok: true, score, words, bingo, easterEgg };
 }
 
@@ -439,7 +457,7 @@ export function passTurn(state: RoomState, playerId: string): MoveOutcome {
     return { ok: true, gameOver: true };
   }
 
-  state.turnIndex = (state.turnIndex + 1) % state.players.length;
+  advanceTurn(state);
   return { ok: true };
 }
 
@@ -469,7 +487,7 @@ export function exchangeTiles(
   player.tiles.push(...state.bag.splice(0, tileIds.length));
   state.bag.push(...exchanged.map((t) => ({ ...t, id: generateTileId() })));
 
-  state.turnIndex = (state.turnIndex + 1) % state.players.length;
+  advanceTurn(state);
   return { ok: true };
 }
 
@@ -481,6 +499,87 @@ export function resign(state: RoomState, playerId: string): MoveOutcome {
   state.over = true;
   state.winner = state.players[1 - playerIndex] ?? null;
   return { ok: true, gameOver: true };
+}
+
+// ---------------------------------------------------------------- challenges
+
+export interface ChallengeVerdict {
+  /** True if the challenged move checked out. */
+  valid: boolean;
+  /** True if the move was retracted (invalid challenged move). */
+  retracted?: boolean;
+  words: { word: string; englishWords: string[] }[];
+  error?: string;
+}
+
+/**
+ * Challenge the last move: re-verify every word it formed against the
+ * dictionary and confirm the tiles are still on the board.
+ *
+ * Because the engine validates moves at play time, challenges almost always
+ * come back valid — a failed challenge costs the challenger their next turn
+ * (the classic penalty). If a move somehow IS bogus (bug, desync, dictionary
+ * quirk), it gets retracted: tiles return to the mover's rack, the score is
+ * reversed, and the mover loses their turn.
+ */
+export async function challengeMove(
+  state: RoomState,
+  challengerId: string
+): Promise<ChallengeVerdict> {
+  if (state.over) return { valid: false, words: [], error: 'The game is over' };
+  if (!state.started) return { valid: false, words: [], error: 'The game has not started' };
+
+  const challengerIndex = state.players.findIndex((p) => p.id === challengerId);
+  if (challengerIndex === -1) {
+    return { valid: false, words: [], error: 'You are not in this game' };
+  }
+
+  const lastMove = state.history[state.history.length - 1];
+  if (!lastMove) return { valid: false, words: [], error: 'No moves to challenge' };
+  if (lastMove.playerIndex === challengerIndex) {
+    return { valid: false, words: [], error: "You can't challenge your own move" };
+  }
+  if (state.lastChallengedMove === state.history.length - 1) {
+    return { valid: false, words: [], error: 'That move was already challenged' };
+  }
+  state.lastChallengedMove = state.history.length - 1;
+
+  const mover = state.players[lastMove.playerIndex];
+
+  // Re-verify each word from the tiles currently on the board
+  const words: { word: string; englishWords: string[] }[] = [];
+  let allOnBoard = true;
+  for (const { row, col } of lastMove.tiles) {
+    if (!state.board[row]?.[col]?.tile) allOnBoard = false;
+  }
+  for (const ipa of lastMove.words) {
+    // Rebuild the word string from the live board where possible
+    const englishWords = await validateIPAWord(ipa);
+    words.push({ word: ipa, englishWords });
+    if (englishWords.length === 0) allOnBoard = false;
+  }
+
+  if (!allOnBoard) {
+    // Retract the move. Returned tiles go back to the mover's rack, which
+    // may briefly exceed 7 (they drew replacements); it self-corrects on the
+    // next move since refills only top up to 7.
+    for (const t of lastMove.tiles) {
+      state.board[t.row][t.col].tile = null;
+      mover.tiles.push(t.tile);
+    }
+    mover.score -= lastMove.score;
+    state.history.pop();
+    state.consecutivePasses = 0;
+
+    // The mover loses their turn: hand it to the challenger
+    state.turnIndex = challengerIndex;
+
+    return { valid: false, retracted: true, words };
+  }
+
+  // Move stands: challenger sits out their next turn
+  state.skips.push(challengerId);
+  return { valid: true, words };
 }
 
 // ---------------------------------------------------------------- stats

@@ -31,6 +31,7 @@ const {
   playMove,
   passTurn,
   exchangeTiles,
+  challengeMove,
   resign,
   toWire,
   fromWire,
@@ -205,6 +206,65 @@ async function main() {
 
     const r3 = resign(s, 'guest-1');
     check('resign makes host the winner', r3.ok && s.winner?.id === 'host-1');
+  }
+
+  console.log('challenges');
+  {
+    const s = setup();
+    const host = s.players[0];
+    const k = tile('k', 2); const a = tile('æ', 3); const t = tile('t', 1);
+    host.tiles = [k, a, t];
+    await playMove(s, 'host-1', [
+      { row: 7, col: 6, tileId: k.id },
+      { row: 7, col: 7, tileId: a.id },
+      { row: 7, col: 8, tileId: t.id },
+    ]);
+
+    let v = await challengeMove(s, 'host-1');
+    check('cannot challenge your own move', !!v.error && /own move/.test(v.error), v.error);
+
+    v = await challengeMove(s, 'guest-1');
+    check('valid move survives challenge', v.valid === true, v);
+    check('challenger flagged to skip next turn', s.skips.includes('guest-1'));
+
+    v = await challengeMove(s, 'guest-1');
+    check('second challenge on same move rejected', !!v.error, v.error);
+
+    // Guest passes while carrying the skip → turn should bounce back to host
+    passTurn(s, 'guest-1');
+    check('skip penalty: guest sits out, turn returns to host', s.turnIndex === 0, s.turnIndex);
+    // The flag is consumed when the turn next lands on the guest:
+    passTurn(s, 'host-1');
+    check('skip consumed when turn reaches guest', s.skips.length === 0 && s.turnIndex === 0,
+      { skips: s.skips, turn: s.turnIndex });
+  }
+
+  console.log('challenge retraction of a bogus move');
+  {
+    const s = setup();
+    const host = s.players[0];
+    const k = tile('k', 2); const a = tile('æ', 3); const t = tile('t', 1);
+    host.tiles = [k, a, t];
+    await playMove(s, 'host-1', [
+      { row: 7, col: 6, tileId: k.id },
+      { row: 7, col: 7, tileId: a.id },
+      { row: 7, col: 8, tileId: t.id },
+    ]);
+    const scoreAfterMove = host.score;
+    check('move scored', scoreAfterMove === 12, scoreAfterMove);
+
+    // Simulate a move that somehow landed bogus (bug/desync scenario)
+    s.history[0].words = ['zʒz'];
+
+    const v = await challengeMove(s, 'guest-1');
+    check('bogus move retracted', v.valid === false && v.retracted === true, v);
+    check('score reversed', host.score === 0, host.score);
+    // Rack was refilled to 7 after the move; retraction adds the 3 back
+    const rackIds = new Set(host.tiles.map((t) => t.id));
+    check('original tiles returned to rack', rackIds.has(k.id) && rackIds.has(a.id) && rackIds.has(t.id));
+    check('board cleared', !s.board[7][7].tile && !s.board[7][6].tile);
+    check('turn goes to challenger', s.turnIndex === 1);
+    check('history popped', s.history.length === 0);
   }
 
   console.log('wire round-trip');
