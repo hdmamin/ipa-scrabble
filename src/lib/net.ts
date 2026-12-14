@@ -63,7 +63,11 @@ const RELAYS = [
 ];
 
 const HEARTBEAT_MS = 10_000;
-const TIMEOUT_MS = 30_000; // no word from the opponent for this long → left
+// Generous on purpose: browsers throttle timers in background tabs, so a
+// quiet opponent may simply be looking at another window. A genuine
+// departure is caught immediately by the 'bye' message; this timeout is
+// the last-resort net for vanished connections.
+const TIMEOUT_MS = 120_000;
 const MAX_SKEW_PAST_S = 600; // ignore events older than this
 const MAX_SKEW_FUTURE_S = 120;
 const PUBLISH_RETRIES = 3;
@@ -192,6 +196,7 @@ export function connectToRoom(
 
   let closed = false;
   let everReceived = false;
+  let opponentGone = false;
   let lastRx = Date.now();
   const seenIds = new Set<string>();
   // Messages sent before the key is derived / relays are up
@@ -216,6 +221,7 @@ export function connectToRoom(
       }
 
       lastRx = Date.now();
+      opponentGone = false; // any traffic means they're back
       stats.received += 1;
       if (!everReceived) {
         everReceived = true;
@@ -292,15 +298,28 @@ export function connectToRoom(
     stats.sent += 1;
   };
 
-  // Heartbeat: keeps presence alive and detects a vanished opponent
+  // Heartbeat: keeps presence alive and detects a vanished opponent.
+  // Note: we deliberately do NOT stop pinging after declaring someone
+  // gone — if they come back (or were merely background-throttled),
+  // pings resume and the page recovers via the ping handler.
   const heartbeat = setInterval(() => {
     if (closed) return;
     send({ t: 'ping' });
-    if (everReceived && Date.now() - lastRx > TIMEOUT_MS) {
-      clearInterval(heartbeat);
+    if (everReceived && !opponentGone && Date.now() - lastRx > TIMEOUT_MS) {
+      opponentGone = true;
       onOpponentLeft();
     }
   }, HEARTBEAT_MS);
+
+  // Coming back to the tab: prove presence immediately so the other side's
+  // timeout clock resets
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible' && !closed) {
+      lastRx = Date.now();
+      send({ t: 'ping' });
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   const leave = async () => {
     if (closed) return;
@@ -333,6 +352,7 @@ export function connectToRoom(
   const origLeave = leave;
   const wrappedLeave = async () => {
     window.removeEventListener('beforeunload', onUnload);
+    document.removeEventListener('visibilitychange', onVisibility);
     await origLeave();
   };
 

@@ -342,6 +342,14 @@ export default function IPA_ScrabbleGame() {
         return;
       }
 
+      // Any traffic (especially heartbeats) means the opponent is alive —
+      // clears a stale "opponent left" state from a throttled-tab timeout
+      if (msg.t === 'ping') {
+        setPeerConnected(true);
+        setOpponentLeft(false);
+        return;
+      }
+
       if (isHost) {
         const room = roomRef.current;
         if (!room) return;
