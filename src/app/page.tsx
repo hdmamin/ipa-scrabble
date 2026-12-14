@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import ScrabbleBoard from '@/components/scrabble-board';
 import TileRack from '@/components/tile-rack';
 import GameInfo from '@/components/game-info';
@@ -12,115 +12,87 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, Play, Copy, CheckCircle2, AlertCircle, Share2, ExternalLink, Globe } from 'lucide-react';
-import { GameState, Player, IPATile, createEmptyGame } from '@/lib/game-types';
+import {
+  Loader2,
+  Play,
+  Copy,
+  CheckCircle2,
+  AlertCircle,
+  Share2,
+  Undo2,
+  XCircle,
+} from 'lucide-react';
+import { GameState, IPATile, createEmptyGame } from '@/lib/game-types';
 import { LINGUIST_NAMES, LINGUISTICS_FACTS } from '@/lib/ipa-tiles';
-import { EasterEggTrigger } from '@/lib/scoring';
+import {
+  createRoomState,
+  addGuest,
+  playMove,
+  passTurn,
+  exchangeTiles,
+  resign,
+  toWire,
+  fromWire,
+  playerStatsFromHistory,
+  RoomState,
+  MoveOutcome,
+  EasterEggTrigger,
+  Placement,
+} from '@/lib/engine';
+import { connectToRoom, PeerConnection, GameCommand, AnyMessage } from '@/lib/net';
+import {
+  loadDictionary,
+  getDictionaryStatus,
+  onDictionaryStatusChange,
+  DictionaryStatus,
+} from '@/lib/word-validation';
 import { toast } from 'sonner';
-import { io, Socket } from 'socket.io-client';
 import { AnimatePresence } from 'framer-motion';
-import { Toaster } from '@/components/ui/toaster';
+import { Toaster } from '@/components/ui/sonner';
 
 type GamePhase = 'lobby' | 'playing' | 'game-over';
 
-interface LobbyScreenProps {
-  onHostGame: (inviteCode: string, playerName: string) => void;
-  onJoinGame: (inviteCode: string, playerName: string) => void;
-  isConnected: boolean;
-  gameServerUrl?: string;
+function generateInviteCode(): string {
+  const name1 = LINGUIST_NAMES[Math.floor(Math.random() * LINGUIST_NAMES.length)];
+  const name2 = LINGUIST_NAMES[Math.floor(Math.random() * LINGUIST_NAMES.length)];
+  return `${name1}-${name2}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-const LobbyScreen: React.FC<LobbyScreenProps> = ({ 
-  onHostGame, 
-  onJoinGame, 
-  isConnected,
-  gameServerUrl 
-}) => {
+function generatePlayerId(): string {
+  return Math.random().toString(36).slice(2, 11);
+}
+
+// ------------------------------------------------------------------ lobby
+
+interface LobbyScreenProps {
+  onHostGame: (playerName: string) => void;
+  onJoinGame: (inviteCode: string, playerName: string) => void;
+  dictStatus: DictionaryStatus;
+}
+
+const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictStatus }) => {
   const [playerName, setPlayerName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [myInviteCode, setMyInviteCode] = useState('');
-  const [myInviteLink, setMyInviteLink] = useState('');
-  const [isHosting, setIsHosting] = useState(false);
-  const [isJoining, setIsJoining] = useState(false);
-  const [isStartingNgrok, setIsStartingNgrok] = useState(false);
   const [randomFact, setRandomFact] = useState('');
-  const [ngrokAuthtoken, setNgrokAuthtoken] = useState('');
-  const [showAuthtokenPrompt, setShowAuthtokenPrompt] = useState(false);
 
-  // Load saved authtoken from localStorage
+  // Pick a random linguistics fact client-side only (avoids hydration mismatch)
   useEffect(() => {
-    const saved = localStorage.getItem('ngrok_authtoken');
-    if (saved) setNgrokAuthtoken(saved);
+    setRandomFact(LINGUISTICS_FACTS[Math.floor(Math.random() * LINGUISTICS_FACTS.length)]);
   }, []);
 
-  // Pick a random linguistics fact on client-side only to avoid hydration errors
+  // Pre-fill invite code from a shared link (?code=...)
   useEffect(() => {
-    const fact = LINGUISTICS_FACTS[Math.floor(Math.random() * LINGUISTICS_FACTS.length)];
-    setRandomFact(fact);
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    if (code) setInviteCode(code);
   }, []);
 
-  const generateInviteCode = () => {
-    const name1 = LINGUIST_NAMES[Math.floor(Math.random() * LINGUIST_NAMES.length)];
-    const name2 = LINGUIST_NAMES[Math.floor(Math.random() * LINGUIST_NAMES.length)];
-    return `${name1}-${name2}-${Math.random().toString(36).substr(2, 4)}`;
-  };
-
-  const handleHost = async () => {
+  const handleHost = () => {
     if (!playerName.trim()) {
       toast.error('Please enter your name');
       return;
     }
-
-    // Check for authtoken
-    const token = ngrokAuthtoken || localStorage.getItem('ngrok_authtoken');
-    if (!token) {
-      setShowAuthtokenPrompt(true);
-      return;
-    }
-
-    setIsStartingNgrok(true);
-
-    try {
-      // Start ngrok tunnel
-      const response = await fetch('/api/ngrok', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ authtoken: token })
-      });
-      const data = await response.json();
-      console.log('Ngrok API response:', data);
-
-      if (data.error) {
-        toast.error(data.details || 'Failed to start ngrok');
-        setIsStartingNgrok(false);
-        return;
-      }
-
-      const code = generateInviteCode();
-      setMyInviteCode(code);
-      setIsHosting(true);
-
-      if (data.url) {
-        setMyInviteLink(data.url);
-        console.log('Share link set to:', data.url);
-        console.log('Share button should now be visible');
-      } else {
-        console.error('No URL in ngrok response:', data);
-        toast.error('Ngrok tunnel created but no URL returned');
-      }
-      
-      // Notify user about ngrok
-      if (!data.cached) {
-        toast.success('Ngrok tunnel started! Share the link below.');
-      }
-
-      onHostGame(code, playerName);
-    } catch (error: any) {
-      toast.error('Failed to start ngrok: ' + error.message);
-    } finally {
-      setIsStartingNgrok(false);
-    }
+    onHostGame(playerName.trim());
   };
 
   const handleJoin = () => {
@@ -132,120 +104,12 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
       toast.error('Please enter an invite code');
       return;
     }
-    setIsJoining(true);
-    onJoinGame(inviteCode, playerName);
-  };
-
-  const copyInviteLink = () => {
-    // Generate link for player 2 to open on their local frontend
-    const shareLink = myInviteLink
-      ? `http://localhost:3000/?invite=${myInviteCode}&server=${encodeURIComponent(myInviteLink)}`
-      : myInviteCode;
-
-    navigator.clipboard.writeText(shareLink);
-    setCopied(true);
-    toast.success('Invite link copied!');
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const copyInviteCode = () => {
-    navigator.clipboard.writeText(myInviteCode);
-    toast.success('Invite code copied!');
-  };
-
-  const shareInviteLink = async () => {
-    const shareLink = myInviteLink
-      ? `http://localhost:3000/?invite=${myInviteCode}&server=${encodeURIComponent(myInviteLink)}`
-      : myInviteCode;
-
-    console.log('Share button clicked, navigator.share available:', !!navigator.share);
-    console.log('Share link:', shareLink);
-
-    if (navigator.share && typeof navigator.share === 'function') {
-      try {
-        console.log('Attempting to use Web Share API...');
-        toast.info('Opening share menu...');
-        await navigator.share({
-          title: 'IPA Scrabble',
-          text: `Join my IPA Scrabble game! Invite code: ${myInviteCode}`,
-          url: shareLink
-        });
-        console.log('Web Share API succeeded');
-        toast.success('Shared successfully!');
-      } catch (error) {
-        console.log('Web Share API failed or cancelled:', error);
-        toast.info('Share cancelled, copying link instead');
-        copyInviteLink();
-      }
-    } else {
-      console.log('Web Share API not available, falling back to copy');
-      toast.info('Share menu not available in desktop app, copying link');
-      copyInviteLink();
-    }
-  };
-
-  // Check for invite code in URL
-  useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const inviteParam = urlParams.get('invite');
-    if (inviteParam) {
-      setInviteCode(inviteParam);
-    }
-  }, []);
-
-  const saveAuthtoken = () => {
-    if (ngrokAuthtoken.trim()) {
-      localStorage.setItem('ngrok_authtoken', ngrokAuthtoken.trim());
-      setShowAuthtokenPrompt(false);
-      toast.success('Authtoken saved! Click Host Game again.');
-    } else {
-      toast.error('Please enter a valid authtoken');
-    }
+    onJoinGame(inviteCode.trim(), playerName.trim());
   };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-4">
       <Toaster />
-
-      {/* Ngrok Authtoken Prompt */}
-      {showAuthtokenPrompt && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md mx-4">
-            <CardHeader>
-              <CardTitle>Ngrok Setup Required</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                To host online games, you need a free ngrok account.
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <ol className="list-decimal list-inside space-y-2 text-sm">
-                <li>Go to <a href="https://dashboard.ngrok.com/signup" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">dashboard.ngrok.com</a> and sign up (free)</li>
-                <li>Copy your authtoken from the dashboard</li>
-                <li>Paste it below</li>
-              </ol>
-              <div className="space-y-2">
-                <Label htmlFor="authtoken">Authtoken</Label>
-                <Input
-                  id="authtoken"
-                  type="password"
-                  placeholder="Paste your ngrok authtoken"
-                  value={ngrokAuthtoken}
-                  onChange={(e) => setNgrokAuthtoken(e.target.value)}
-                />
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setShowAuthtokenPrompt(false)} className="flex-1">
-                  Cancel
-                </Button>
-                <Button onClick={saveAuthtoken} className="flex-1">
-                  Save
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="text-center">
           <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
@@ -254,17 +118,11 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
           <p className="text-sm text-muted-foreground">
             Play Scrabble with International Phonetic Alphabet!
           </p>
-          <div className="flex justify-center mt-2 gap-2">
-            <Badge variant={isConnected ? "default" : "destructive"}>
-              {isConnected ? "● Connected" : "● Disconnected"}
+          {dictStatus === 'error' && (
+            <Badge variant="destructive" className="mx-auto w-fit">
+              Dictionary failed to load
             </Badge>
-            {gameServerUrl && (
-              <Badge variant="outline" className="text-xs">
-                <Globe className="w-3 h-3 mr-1" />
-                Online
-              </Badge>
-            )}
-          </div>
+          )}
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-2">
@@ -275,431 +133,456 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={20}
-              disabled={!isConnected}
             />
           </div>
 
-          {!isHosting ? (
-            <>
-              <div className="space-y-3">
-                <Button
-                  onClick={handleHost}
-                  className="w-full"
-                  size="lg"
-                  disabled={!isConnected || isStartingNgrok}
-                >
-                  {isStartingNgrok ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Starting Game...
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-4 h-4 mr-2" />
-                      Host a Game
-                    </>
-                  )}
-                </Button>
+          <div className="space-y-3">
+            <Button onClick={handleHost} className="w-full" size="lg">
+              <Play className="w-4 h-4 mr-2" />
+              Host a Game
+            </Button>
 
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t" />
-                  </div>
-                  <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-background px-2 text-muted-foreground">
-                      Or
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="inviteCode">Invite Code</Label>
-                  <Input
-                    id="inviteCode"
-                    placeholder="e.g., chomsky-saussure-a3b7"
-                    value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value)}
-                    disabled={!isConnected}
-                  />
-                  <Button
-                    onClick={handleJoin}
-                    variant="outline"
-                    className="w-full"
-                    size="lg"
-                    disabled={isJoining || !isConnected}
-                  >
-                    {isJoining ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Joining...
-                      </>
-                    ) : (
-                      'Join Game'
-                    )}
-                  </Button>
-                </div>
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t" />
               </div>
-
-              {/* Fun Fact */}
-              <Alert>
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription className="text-xs">
-                  <strong>Did you know?</strong> {randomFact}
-                </AlertDescription>
-              </Alert>
-            </>
-          ) : (
-            <div className="space-y-4">
-              <Alert>
-                <CheckCircle2 className="h-4 w-4" />
-                <AlertDescription>
-                  Share this link or code with your friend to invite them!
-                </AlertDescription>
-              </Alert>
-
-              {myInviteLink && (
-                <div className="space-y-2">
-                  {console.log('Rendering share button, myInviteLink:', myInviteLink)}
-                  <Label className="text-sm font-semibold text-blue-600">Share Link (Click to Share)</Label>
-                  <Button
-                    onClick={() => {
-                      console.log('SHARE BUTTON CLICKED - basic handler working');
-                      shareInviteLink();
-                    }}
-                    variant="default"
-                    className="w-full"
-                    size="lg"
-                  >
-                    <Share2 className="w-4 h-4 mr-2" />
-                    Share Invite Link
-                  </Button>
-                  <p className="text-xs text-muted-foreground text-center">
-                    Opens share menu or copies to clipboard
-                  </p>
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <Label>Invite Code</Label>
-                <div className="flex gap-2">
-                  <Input
-                    value={myInviteCode}
-                    readOnly
-                    className="font-mono text-lg"
-                  />
-                  <Button
-                    onClick={copyInviteCode}
-                    variant="outline"
-                    size="icon"
-                  >
-                    <Copy className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-
-              {myInviteLink && (
-                <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
-                  <div className="flex items-center gap-2 text-xs text-blue-800 mb-1">
-                    <ExternalLink className="w-3 h-3" />
-                    <span className="font-semibold">Game Server URL</span>
-                  </div>
-                  <p className="text-xs text-blue-700 font-mono break-all">
-                    {myInviteLink}
-                  </p>
-                  <p className="text-xs text-blue-600 mt-1">
-                    Your friend can join by entering the invite code above
-                  </p>
-                </div>
-              )}
-
-              <div className="text-center text-sm text-muted-foreground">
-                Waiting for player 2 to join...
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-background px-2 text-muted-foreground">Or</span>
               </div>
             </div>
-          )}
+
+            <div className="space-y-2">
+              <Label htmlFor="inviteCode">Invite Code</Label>
+              <Input
+                id="inviteCode"
+                placeholder="e.g., chomsky-saussure-a3b7"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+              />
+              <Button onClick={handleJoin} variant="outline" className="w-full" size="lg">
+                Join Game
+              </Button>
+            </div>
+          </div>
+
+          {/* Fun Fact */}
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription className="text-xs">
+              <strong>Did you know?</strong> {randomFact}
+            </AlertDescription>
+          </Alert>
+
+          <p className="text-xs text-center text-muted-foreground">
+            No accounts, no installs — you and a friend just need this page open in
+            your browsers.
+          </p>
         </CardContent>
       </Card>
     </div>
   );
 };
 
+// ------------------------------------------------------------------ game
+
 export default function IPA_ScrabbleGame() {
   const [gamePhase, setGamePhase] = useState<GamePhase>('lobby');
   const [gameState, setGameState] = useState<GameState>(createEmptyGame());
   const [selectedTile, setSelectedTile] = useState<IPATile | null>(null);
-  const [currentUserId, setCurrentUserId] = useState('');
-  const [socket, setSocket] = useState<Socket | null>(null);
-  const [isConnected, setIsConnected] = useState(false);
-  const [pendingTiles, setPendingTiles] = useState<{ row: number; col: number; tileId: string }[]>([]);
-  const [currentInviteCode, setCurrentInviteCode] = useState('');
+  const [pending, setPending] = useState<Placement[]>([]);
+  const [isHost, setIsHost] = useState(false);
+  const [inviteCode, setInviteCode] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [peerConnected, setPeerConnected] = useState(false);
+  const [opponentLeft, setOpponentLeft] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [easterEgg, setEasterEgg] = useState<EasterEggTrigger | null>(null);
-  const [gameServerUrl, setGameServerUrl] = useState<string>('');
+  const [dictStatus, setDictStatus] = useState<DictionaryStatus>('idle');
 
-  const currentUser = gameState.players.find(p => p.id === currentUserId);
-  const isCurrentPlayerTurn = gameState.currentPlayerIndex >= 0 &&
-                               gameState.players[gameState.currentPlayerIndex]?.id === currentUserId;
+  // Refs that must not trigger re-renders
+  const myIdRef = useRef<string>(generatePlayerId());
+  const roomRef = useRef<RoomState | null>(null); // host only
+  const connRef = useRef<PeerConnection | null>(null);
+  const phaseRef = useRef<GamePhase>('lobby');
+  phaseRef.current = gamePhase;
 
+  const myNetId = myIdRef.current;
+  const currentUser = gameState.players.find((p) => p.id === myNetId);
+  const isMyTurn =
+    gameState.gameStarted &&
+    !gameState.gameOver &&
+    gameState.players[gameState.currentPlayerIndex]?.id === myNetId;
+
+  // Load the dictionary in the background
   useEffect(() => {
-    setCurrentUserId(Math.random().toString(36).substr(2, 9));
+    setDictStatus(getDictionaryStatus());
+    const unsubscribe = onDictionaryStatusChange(setDictStatus);
+    loadDictionary().catch(() => {
+      /* status badge covers it */
+    });
+    return unsubscribe;
   }, []);
 
+  // Tear down the connection on unmount
   useEffect(() => {
-    // Check for server URL param (for joining remote games)
-    const urlParams = new URLSearchParams(window.location.search);
-    const serverParam = urlParams.get('server');
-
-    let socketUrl: string;
-    if (serverParam) {
-      // Use provided server URL (remote game)
-      socketUrl = serverParam;
-      console.log('Connecting to remote server:', socketUrl);
-    } else {
-      // Default: local server
-      const isLocal = typeof window !== 'undefined' &&
-        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-      socketUrl = isLocal ? 'http://localhost:3004' : '/?XTransformPort=3004';
-    }
-    const socketInstance = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000,
-      timeout: 10000
-    });
-
-    setSocket(socketInstance);
-
-    socketInstance.on('connect', () => {
-      console.log('Connected to game server');
-      setIsConnected(true);
-      toast.success('Connected to game server');
-      
-      // Set game server URL from window location (if using ngrok)
-      if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-        setGameServerUrl(`${window.location.protocol}//${window.location.host}`);
-      }
-    });
-
-    socketInstance.on('disconnect', () => {
-      console.log('Disconnected from game server');
-      setIsConnected(false);
-      toast.error('Disconnected from game server');
-    });
-
-    socketInstance.on('room-created', (data: { inviteCode: string; playerId: string; gameState: GameState }) => {
-      console.log('Room created:', data);
-      setGameState(() => data.gameState);  // Functional update
-      setCurrentInviteCode(data.inviteCode);
-    });
-
-    socketInstance.on('room-joined', (data: { inviteCode: string; playerId: string; gameState: GameState }) => {
-      console.log('Room joined:', data);
-      setGameState(() => data.gameState);  // Functional update
-      setCurrentInviteCode(data.inviteCode);
-      setGamePhase(() => 'playing');       // Functional update
-    });
-
-    socketInstance.on('game-started', (data: { gameState: GameState }) => {
-      console.log('Game started:', data);
-      setGameState(() => data.gameState);  // Functional update
-      setGamePhase(() => 'playing');       // Functional update
-      toast.success('Game started! Your turn to play.');
-    });
-
-    socketInstance.on('game-updated', (data: { gameState: GameState }) => {
-      console.log('Game updated:', data);
-      setGameState(() => data.gameState);  // Functional update
-      setPendingTiles(() => []);           // Functional update
-    });
-
-    socketInstance.on('game-over', (data: { winner: Player; gameState: GameState }) => {
-      console.log('Game over:', data);
-      setGameState(() => data.gameState);  // Functional update
-      setGamePhase(() => 'game-over');     // Functional update
-    });
-
-    socketInstance.on('player-disconnected', (data: { playerId: string }) => {
-      console.log('Player disconnected:', data);
-      toast.warning('Other player disconnected');
-    });
-
-    socketInstance.on('easter-egg', (data: { easterEgg: EasterEggTrigger }) => {
-      console.log('Easter egg triggered:', data.easterEgg);
-      setEasterEgg(data.easterEgg);
-    });
-
-    socketInstance.on('error', (data: { message: string }) => {
-      console.error('Socket error:', data.message);
-      toast.error(data.message);
-    });
-
     return () => {
-      socketInstance.disconnect();
+      connRef.current?.leave();
     };
   }, []);
 
-  const handleHostGame = useCallback((inviteCode: string, playerName: string) => {
-    if (!socket || !currentUserId) return;
+  // ------------------------------------------------------------- helpers
 
-    setCurrentInviteCode(inviteCode);
-    socket.emit('create-room', {
-      inviteCode,
-      playerName
-    });
-  }, [socket, currentUserId]);
+  const broadcastState = useCallback(() => {
+    const room = roomRef.current;
+    if (!room || !connRef.current) return;
+    connRef.current.send({ t: 'state', state: toWire(room) });
+  }, []);
 
-  const handleJoinGame = useCallback((inviteCode: string, playerName: string) => {
-    if (!socket || !currentUserId) return;
-
-    setCurrentInviteCode(inviteCode);
-    socket.emit('join-room', {
-      inviteCode,
-      playerName
-    });
-  }, [socket, currentUserId]);
-
-  const handleCellClick = useCallback((row: number, col: number) => {
-    if (!selectedTile || !isCurrentPlayerTurn) return;
-
-    if (gameState.board[row][col].tile) {
-      toast.error('Cell already occupied');
+  const applyOutcome = useCallback((outcome: MoveOutcome) => {
+    if (!outcome.ok) {
+      toast.error(outcome.error ?? 'Invalid move');
       return;
     }
+    if (outcome.words && outcome.words.length > 0) {
+      const summary = outcome.words
+        .map((w) => `"${w.word}" (${w.englishWords[0]})`)
+        .join(' + ');
+      toast.success(`${summary} — +${outcome.score} points`);
+    }
+    if (outcome.bingo) {
+      toast.success('🎉 Phoneme flush! Played your whole rack: +50');
+    }
+    if (outcome.easterEgg) {
+      setEasterEgg(outcome.easterEgg);
+    }
+  }, []);
 
-    const newPending = [...pendingTiles, { row, col, tileId: selectedTile.id }];
-    setPendingTiles(newPending);
+  const handleOpponentLeft = useCallback(() => {
+    setPeerConnected(false);
+    setOpponentLeft(true);
+    toast.warning('Your opponent disconnected');
+  }, []);
 
-    const newBoard = gameState.board.map((r, rIndex) =>
-      r.map((cell, cIndex) => {
-        if (rIndex === row && cIndex === col && !cell.tile) {
-          return {
-            ...cell,
-            tile: selectedTile
-          };
-        }
-        return cell;
-      })
-    );
-
-    setGameState(prev => ({
-      ...prev,
-      board: newBoard
-    }));
-
-    const updatedPlayers = gameState.players.map(player => {
-      if (player.id === currentUserId) {
-        return {
-          ...player,
-          tiles: player.tiles.filter(t => t.id !== selectedTile.id)
-        };
+  const handleMessage = useCallback(
+    async (msg: AnyMessage) => {
+      if (msg.t === 'bye') {
+        handleOpponentLeft();
+        return;
       }
-      return player;
-    });
 
-    setGameState(prev => ({
-      ...prev,
-      players: updatedPlayers
-    }));
+      if (isHost) {
+        const room = roomRef.current;
+        if (!room) return;
 
-    setSelectedTile(null);
-  }, [selectedTile, isCurrentPlayerTurn, gameState, pendingTiles, currentUserId]);
+        if (msg.t === 'hello') {
+          if (room.players.length >= 2) return; // game already running
+          if (addGuest(room, msg.pid, msg.name)) {
+            setPeerConnected(true);
+            setGameState(fromWire(toWire(room)));
+            connRef.current?.send({ t: 'welcome', state: toWire(room) });
+            toast.success(`${msg.name} joined — game on!`);
+          }
+          return;
+        }
+
+        if (msg.t === 'cmd') {
+          const cmd: GameCommand = msg.cmd;
+          let outcome: MoveOutcome;
+          if (cmd.kind === 'move') {
+            outcome = await playMove(room, msg.pid, cmd.placements);
+          } else if (cmd.kind === 'pass') {
+            outcome = passTurn(room, msg.pid);
+          } else if (cmd.kind === 'exchange') {
+            outcome = exchangeTiles(room, msg.pid, cmd.tileIds);
+          } else {
+            outcome = resign(room, msg.pid);
+          }
+
+          if (!outcome.ok) {
+            connRef.current?.send({ t: 'reject', reason: outcome.error ?? 'Invalid move' });
+            return;
+          }
+          if (outcome.easterEgg) {
+            connRef.current?.send({ t: 'egg', egg: outcome.easterEgg });
+          }
+          broadcastState();
+          return;
+        }
+        return;
+      }
+
+      // Guest side
+      if (msg.t === 'welcome' || msg.t === 'state') {
+        setPeerConnected(true);
+        setGameState(fromWire(msg.state));
+        if (msg.state.over) {
+          setGamePhase('game-over');
+        }
+      } else if (msg.t === 'reject') {
+        setSubmitting(false);
+        toast.error(msg.reason);
+      } else if (msg.t === 'egg') {
+        setEasterEgg(msg.egg);
+      }
+    },
+    [isHost, broadcastState, handleOpponentLeft]
+  );
+
+  const handleMessageRef = useRef(handleMessage);
+  handleMessageRef.current = handleMessage;
+
+  // ------------------------------------------------------------- lobby actions
+
+  const handleHostGame = useCallback((playerName: string) => {
+    const code = generateInviteCode();
+    const room = createRoomState(myIdRef.current, playerName);
+    roomRef.current = room;
+    connRef.current = connectToRoom(
+      code,
+      (msg) => handleMessageRef.current(msg),
+      handleOpponentLeft,
+      (err) => toast.error(`Connection error: ${err.message}`)
+    );
+    setIsHost(true);
+    setInviteCode(code);
+    setGameState(fromWire(toWire(room)));
+    setGamePhase('playing');
+  }, [handleOpponentLeft]);
+
+  const handleJoinGame = useCallback((code: string, playerName: string) => {
+    connRef.current = connectToRoom(
+      code,
+      (msg) => handleMessageRef.current(msg),
+      handleOpponentLeft,
+      (err) => toast.error(`Connection error: ${err.message}`)
+    );
+    setIsHost(false);
+    setInviteCode(code);
+    setGamePhase('playing');
+
+    // Announce ourselves until the host welcomes us (they may still be
+    // setting up the room). Give up after ~30s.
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts++;
+      if (phaseRef.current !== 'playing' || attempts > 15) {
+        clearInterval(timer);
+        return;
+      }
+      connRef.current?.send({ t: 'hello', pid: myIdRef.current, name: playerName });
+    }, 2000);
+    connRef.current.send({ t: 'hello', pid: myIdRef.current, name: playerName });
+  }, [handleOpponentLeft]);
+
+  // ------------------------------------------------------------- game actions
+
+  const handleCellClick = useCallback(
+    (row: number, col: number) => {
+      if (!isMyTurn) return;
+
+      // Clicking a pending tile lifts it back off the board
+      const existing = pending.find((p) => p.row === row && p.col === col);
+      if (existing) {
+        setPending((prev) => prev.filter((p) => p !== existing));
+        return;
+      }
+
+      if (!selectedTile) return;
+      if (gameState.board[row][col].tile) {
+        toast.error('That cell is already occupied');
+        return;
+      }
+      setPending((prev) => [...prev, { row, col, tileId: selectedTile.id }]);
+      setSelectedTile(null);
+    },
+    [isMyTurn, pending, selectedTile, gameState.board]
+  );
 
   const handleTileSelect = useCallback((tile: IPATile) => {
-    setSelectedTile(tile);
+    setSelectedTile((prev) => (prev?.id === tile.id ? null : tile));
   }, []);
+
+  const clearMove = useCallback(() => {
+    setPending([]);
+    setSelectedTile(null);
+  }, []);
+
+  const sendCommand = useCallback(
+    async (cmd: GameCommand) => {
+      clearMove();
+      if (isHost) {
+        const room = roomRef.current;
+        if (!room) return;
+        let outcome: MoveOutcome;
+        if (cmd.kind === 'move') {
+          outcome = await playMove(room, myIdRef.current, cmd.placements);
+        } else if (cmd.kind === 'pass') {
+          outcome = passTurn(room, myIdRef.current);
+        } else if (cmd.kind === 'exchange') {
+          outcome = exchangeTiles(room, myIdRef.current, cmd.tileIds);
+        } else {
+          outcome = resign(room, myIdRef.current);
+        }
+        if (!outcome.ok) {
+          toast.error(outcome.error ?? 'Invalid move');
+          return;
+        }
+        applyOutcome(outcome);
+        setGameState(fromWire(toWire(room)));
+        broadcastState();
+        if (room.over) setGamePhase('game-over');
+      } else {
+        setSubmitting(true);
+        connRef.current?.send({ t: 'cmd', pid: myIdRef.current, cmd });
+      }
+    },
+    [isHost, applyOutcome, broadcastState, clearMove]
+  );
 
   const handlePlayMove = useCallback(() => {
-    if (!socket || pendingTiles.length === 0 || !currentInviteCode) return;
-
-    socket.emit('make-move', {
-      inviteCode: currentInviteCode,
-      tiles: pendingTiles
-    });
-
-    toast.info('Move submitted...');
-  }, [socket, pendingTiles, currentInviteCode]);
-
-  const handlePass = useCallback(() => {
-    if (!socket || !currentInviteCode) return;
-
-    socket.emit('pass-turn', { inviteCode: currentInviteCode });
-    toast.info('Turn passed');
-  }, [socket, currentInviteCode]);
+    if (pending.length === 0) return;
+    sendCommand({ kind: 'move', placements: pending });
+  }, [pending, sendCommand]);
 
   const handleExchange = useCallback(() => {
-    toast.info('Tile exchange coming soon');
-  }, []);
+    if (pending.length === 0) {
+      toast.info('Select tiles on the board first, then exchange them');
+      return;
+    }
+    if (pending.length > 3) {
+      toast.error('You can exchange at most 3 tiles');
+      return;
+    }
+    sendCommand({ kind: 'exchange', tileIds: pending.map((p) => p.tileId) });
+  }, [pending, sendCommand]);
 
-  const handleChallenge = useCallback(() => {
-    toast.info('Challenge feature coming soon');
-  }, []);
+  const handlePass = useCallback(() => {
+    sendCommand({ kind: 'pass' });
+    toast.info('Turn passed');
+  }, [sendCommand]);
 
   const handleResign = useCallback(() => {
-    toast.info('Resign feature coming soon');
+    if (!window.confirm('Resign this game? Your opponent will win.')) return;
+    sendCommand({ kind: 'resign' });
+  }, [sendCommand]);
+
+  const handleEasterEggComplete = useCallback(() => setEasterEgg(null), []);
+
+  const backToLobby = useCallback(() => {
+    connRef.current?.leave();
+    connRef.current = null;
+    roomRef.current = null;
+    setGamePhase('lobby');
+    setGameState(createEmptyGame());
+    setPending([]);
+    setSelectedTile(null);
+    setPeerConnected(false);
+    setOpponentLeft(false);
+    setIsHost(false);
+    setInviteCode('');
   }, []);
 
-  const handleEasterEggComplete = useCallback(() => {
-    setEasterEgg(null);
-  }, []);
+  // ------------------------------------------------------------- invite sharing
+
+  const inviteLink =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}?code=${encodeURIComponent(inviteCode)}`
+      : '';
+
+  const copyInviteLink = useCallback(() => {
+    navigator.clipboard.writeText(inviteLink);
+    setCopied(true);
+    toast.success('Invite link copied!');
+    setTimeout(() => setCopied(false), 2000);
+  }, [inviteLink]);
+
+  const shareInvite = useCallback(async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'IPA Scrabble',
+          text: `Join my IPA Scrabble game!`,
+          url: inviteLink,
+        });
+        return;
+      } catch {
+        /* fall through to copy */
+      }
+    }
+    copyInviteLink();
+  }, [inviteLink, copyInviteLink]);
+
+  // ------------------------------------------------------------- render: lobby
 
   if (gamePhase === 'lobby') {
     return (
       <LobbyScreen
         onHostGame={handleHostGame}
         onJoinGame={handleJoinGame}
-        isConnected={isConnected}
-        gameServerUrl={gameServerUrl}
+        dictStatus={dictStatus}
       />
     );
   }
 
+  // ------------------------------------------------------------- render: game over
+
   if (gamePhase === 'game-over') {
+    const statsMap = playerStatsFromHistory(gameState.players, gameState.moveHistory);
+    const isTie = !gameState.winner;
+    const iWon = gameState.winner?.id === myNetId;
+
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-4">
         <Toaster />
         <div className="max-w-4xl mx-auto">
-          <h1 className="text-4xl font-bold text-center mb-8 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+          <h1 className="text-4xl font-bold text-center mb-4 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
             Game Over!
           </h1>
-          {gameState.winner && (
-            <div className="text-center mb-8">
-              <div className="text-2xl font-bold">
-                {gameState.winner.id === currentUserId
-                  ? "🎉 You Win! 🎉"
-                  : `${gameState.winner.name} Wins!`}
-              </div>
-            </div>
-          )}
+          <div className="text-center mb-8 text-2xl font-bold">
+            {isTie ? (
+              "🤝 It's a tie!"
+            ) : iWon ? (
+              '🎉 You Win! 🎉'
+            ) : (
+              `${gameState.winner?.name} wins!`
+            )}
+          </div>
           <GameStatsPanel
-            playerStats={gameState.players.map(player => ({
+            playerStats={gameState.players.map((player) => ({
               playerName: player.name,
-              stats: {
-                totalFricatives: 0,
-                totalPlosives: 0,
-                totalNasals: 0,
-                totalVowels: 0,
-                totalAffricates: 0,
-                mostUsedPhoneme: null,
-                uniquePhonemes: 0
-              }
+              stats:
+                statsMap.get(player.id) ?? {
+                  totalFricatives: 0,
+                  totalPlosives: 0,
+                  totalNasals: 0,
+                  totalVowels: 0,
+                  totalAffricates: 0,
+                  mostUsedPhoneme: null,
+                  uniquePhonemes: 0,
+                },
             }))}
           />
+          <div className="flex justify-center mt-8">
+            <Button onClick={backToLobby} size="lg">
+              Back to Lobby
+            </Button>
+          </div>
         </div>
       </div>
     );
   }
 
+  // ------------------------------------------------------------- render: playing
+
+  const waitingForOpponent = !gameState.gameStarted;
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex flex-col">
       <Toaster />
 
-      {/* Easter Egg Display */}
       <AnimatePresence>
         {easterEgg && (
-          <EasterEggDisplay
-            easterEgg={easterEgg}
-            onComplete={handleEasterEggComplete}
-          />
+          <EasterEggDisplay easterEgg={easterEgg} onComplete={handleEasterEggComplete} />
         )}
       </AnimatePresence>
 
@@ -709,9 +592,15 @@ export default function IPA_ScrabbleGame() {
           <h1 className="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
             IPA Scrabble
           </h1>
-          <div className="flex items-center gap-4">
-            <Badge variant={isConnected ? "default" : "destructive"}>
-              {isConnected ? "Connected" : "Disconnected"}
+          <div className="flex items-center gap-2">
+            {dictStatus === 'loading' && (
+              <Badge variant="outline" className="text-xs text-muted-foreground">
+                <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                Dictionary…
+              </Badge>
+            )}
+            <Badge variant={peerConnected ? 'default' : 'destructive'}>
+              {peerConnected ? 'Connected' : opponentLeft ? 'Opponent left' : 'Connecting…'}
             </Badge>
           </div>
         </div>
@@ -724,42 +613,67 @@ export default function IPA_ScrabbleGame() {
           <div className="lg:col-span-1 order-2 lg:order-1">
             <GameInfo
               gameState={gameState}
-              currentUserId={currentUserId}
-              onPass={handlePass}
-              onExchange={handleExchange}
-              onChallenge={handleChallenge}
+              currentUserId={myNetId}
+              onPass={isMyTurn ? handlePass : undefined}
+              onExchange={isMyTurn ? handleExchange : undefined}
               onResign={handleResign}
-              isCurrentPlayerTurn={isCurrentPlayerTurn}
+              isCurrentPlayerTurn={isMyTurn}
             />
           </div>
 
           {/* Center Panel: Board */}
           <div className="lg:col-span-2 order-1 lg:order-2">
-            <div className="bg-white rounded-lg shadow-lg p-4">
-              {gameState.gameStarted ? (
-                <ScrabbleBoard
-                  board={gameState.board}
-                  onCellClick={handleCellClick}
-                  selectedTile={selectedTile}
-                  isCurrentPlayerTurn={isCurrentPlayerTurn}
+            <div className="bg-white rounded-lg shadow-lg p-4 relative">
+              {waitingForOpponent ? (
+                <WaitingForOpponent
+                  inviteCode={inviteCode}
+                  inviteLink={inviteLink}
+                  copied={copied}
+                  onCopy={copyInviteLink}
+                  onShare={shareInvite}
+                  isHost={isHost}
                 />
               ) : (
-                <div className="text-center py-12">
-                  <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-muted-foreground" />
-                  <p className="text-muted-foreground">Waiting for game to start...</p>
+                <ScrabbleBoard
+                  board={gameState.board}
+                  pending={pending
+                    .map((p) => ({
+                      row: p.row,
+                      col: p.col,
+                      tile: currentUser?.tiles.find((t) => t.id === p.tileId),
+                    }))
+                    .filter((p): p is { row: number; col: number; tile: IPATile } => !!p.tile)}
+                  onCellClick={handleCellClick}
+                  isCurrentPlayerTurn={isMyTurn}
+                />
+              )}
+
+              {opponentLeft && (
+                <div className="absolute inset-0 bg-white/90 flex flex-col items-center justify-center rounded-lg">
+                  <XCircle className="w-12 h-12 text-destructive mb-4" />
+                  <p className="text-lg font-semibold mb-4">Your opponent disconnected</p>
+                  <Button onClick={backToLobby}>Back to Lobby</Button>
                 </div>
               )}
             </div>
 
-            {/* Play/Submit Move Button */}
-            {pendingTiles.length > 0 && isCurrentPlayerTurn && (
-              <div className="mt-4 flex justify-center">
-                <Button
-                  onClick={handlePlayMove}
-                  size="lg"
-                  className="w-full max-w-md"
-                >
-                  Play Move ({pendingTiles.length} tiles)
+            {/* Move controls */}
+            {pending.length > 0 && isMyTurn && (
+              <div className="mt-4 flex flex-col sm:flex-row gap-2 justify-center">
+                <Button onClick={handlePlayMove} size="lg" disabled={submitting} className="flex-1 sm:flex-none">
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Play className="w-4 h-4 mr-2" />
+                  )}
+                  Play Move ({pending.length})
+                </Button>
+                <Button onClick={handleExchange} variant="outline" size="lg" disabled={submitting}>
+                  Exchange {pending.length > 3 ? '(max 3)' : `(${pending.length})`}
+                </Button>
+                <Button onClick={clearMove} variant="ghost" size="lg">
+                  <Undo2 className="w-4 h-4 mr-2" />
+                  Undo
                 </Button>
               </div>
             )}
@@ -772,11 +686,10 @@ export default function IPA_ScrabbleGame() {
                 <TileRack
                   tiles={currentUser.tiles}
                   selectedTile={selectedTile}
-                  onTileSelect={handleTileSelect}
-                  isCurrentPlayerTurn={isCurrentPlayerTurn}
+                  onTileSelect={isMyTurn ? handleTileSelect : undefined}
+                  isCurrentPlayerTurn={isMyTurn}
                 />
 
-                {/* Selected Tile Info */}
                 {selectedTile && (
                   <Card className="mt-4">
                     <CardHeader className="pb-2">
@@ -788,9 +701,7 @@ export default function IPA_ScrabbleGame() {
                           <span className="text-3xl font-bold text-amber-900">
                             {selectedTile.char}
                           </span>
-                          <Badge variant="secondary">
-                            {selectedTile.points} pts
-                          </Badge>
+                          <Badge variant="secondary">{selectedTile.points} pts</Badge>
                         </div>
                         <p className="text-xs text-muted-foreground capitalize">
                           {selectedTile.type}: {selectedTile.description}
@@ -807,3 +718,57 @@ export default function IPA_ScrabbleGame() {
     </div>
   );
 }
+
+// ------------------------------------------------------------------ waiting screen
+
+const WaitingForOpponent: React.FC<{
+  inviteCode: string;
+  inviteLink: string;
+  copied: boolean;
+  onCopy: () => void;
+  onShare: () => void;
+  isHost: boolean;
+}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost }) => {
+  if (!isHost) {
+    return (
+      <div className="text-center py-12">
+        <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-muted-foreground" />
+        <p className="text-muted-foreground">Looking for the game…</p>
+        <p className="text-xs text-muted-foreground mt-2">
+          Make sure your friend has hosted with code{' '}
+          <span className="font-mono font-semibold">{inviteCode}</span>
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-center py-8 space-y-4">
+      <Loader2 className="w-10 h-10 animate-spin mx-auto text-muted-foreground" />
+      <p className="font-semibold">Waiting for player 2 to join…</p>
+      <Alert className="text-left">
+        <CheckCircle2 className="h-4 w-4" />
+        <AlertDescription className="text-sm">
+          Share this link or code with your friend — they just need to open it in
+          their browser.
+        </AlertDescription>
+      </Alert>
+      <div className="flex gap-2 justify-center">
+        <Button onClick={onShare} size="lg">
+          <Share2 className="w-4 h-4 mr-2" />
+          Share Invite Link
+        </Button>
+        <Button onClick={onCopy} variant="outline" size="lg">
+          {copied ? <CheckCircle2 className="w-4 h-4 mr-2" /> : <Copy className="w-4 h-4 mr-2" />}
+          {copied ? 'Copied!' : 'Copy'}
+        </Button>
+      </div>
+      <div className="p-3 bg-blue-50 rounded-lg border border-blue-200 max-w-md mx-auto">
+        <p className="text-xs text-blue-700 break-all font-mono">{inviteLink}</p>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Or share the code: <span className="font-mono font-semibold">{inviteCode}</span>
+      </p>
+    </div>
+  );
+};

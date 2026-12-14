@@ -6,14 +6,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Trophy, Clock, RotateCcw, Lightbulb } from 'lucide-react';
+import { Trophy, Clock, RotateCcw, Shuffle, Flag, Package } from 'lucide-react';
 
 interface GameInfoProps {
   gameState: GameState;
   currentUserId: string;
   onPass?: () => void;
   onExchange?: () => void;
-  onChallenge?: () => void;
   onResign?: () => void;
   isCurrentPlayerTurn?: boolean;
 }
@@ -23,7 +22,6 @@ const GameInfo: React.FC<GameInfoProps> = ({
   currentUserId,
   onPass,
   onExchange,
-  onChallenge,
   onResign,
   isCurrentPlayerTurn = true
 }) => {
@@ -79,8 +77,12 @@ const GameInfo: React.FC<GameInfoProps> = ({
           <div className="space-y-3">
             {/* Players and scores */}
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-muted-foreground uppercase">
-                Players
+              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground uppercase">
+                <span>Players</span>
+                <span className="flex items-center gap-1 normal-case">
+                  <Package className="w-3 h-3" />
+                  {gameState.bagCount} in bag
+                </span>
               </div>
               {gameState.players.map((player, index) => {
                 const isCurrentTurn = index === gameState.currentPlayerIndex;
@@ -139,22 +141,14 @@ const GameInfo: React.FC<GameInfoProps> = ({
                     onClick={onExchange}
                     disabled={!onExchange || currentUser?.tiles.length === 0}
                   >
-                    <RotateCcw className="w-4 h-4 mr-1" />
+                    <Shuffle className="w-4 h-4 mr-1" />
                     Exchange
                   </Button>
                 </div>
-                {gameState.lastMove && gameState.lastMove.length > 0 && (
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={onChallenge}
-                    disabled={!onChallenge}
-                    className="w-full"
-                  >
-                    <Lightbulb className="w-4 h-4 mr-1" />
-                    Challenge Last Move
-                  </Button>
-                )}
+                <p className="text-[11px] text-muted-foreground">
+                  To exchange, place up to 3 tiles on the board first, then hit
+                  Exchange.
+                </p>
                 <Button
                   variant="outline"
                   size="sm"
@@ -162,6 +156,7 @@ const GameInfo: React.FC<GameInfoProps> = ({
                   disabled={!onResign}
                   className="w-full text-destructive border-destructive hover:bg-destructive/10"
                 >
+                  <Flag className="w-4 h-4 mr-1" />
                   Resign Game
                 </Button>
               </div>

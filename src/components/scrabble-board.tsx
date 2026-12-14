@@ -1,22 +1,27 @@
 'use client';
 
 import React from 'react';
-import { BoardCell, PlacedTile, IPATile } from '@/lib/game-types';
+import { BoardCell, IPATile } from '@/lib/game-types';
+
+export interface PendingTile {
+  row: number;
+  col: number;
+  tile: IPATile;
+}
 
 interface ScrabbleBoardProps {
   board: BoardCell[][];
   onCellClick?: (row: number, col: number) => void;
-  selectedTile?: IPATile | null;
   isCurrentPlayerTurn?: boolean;
-  isValidDrop?: (row: number, col: number) => boolean;
+  /** Tiles placed this turn but not yet submitted (shown as a preview). */
+  pending?: PendingTile[];
 }
 
 const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
   board,
   onCellClick,
-  selectedTile,
   isCurrentPlayerTurn = true,
-  isValidDrop
+  pending = [],
 }) => {
   const getBonusDisplay = (cell: BoardCell) => {
     switch (cell.type) {
@@ -52,10 +57,8 @@ const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
     }
   };
 
-  const isValidTarget = (row: number, col: number) => {
-    if (!isCurrentPlayerTurn || !selectedTile || !isValidDrop) return false;
-    return isValidDrop(row, col);
-  };
+  const pendingAt = (row: number, col: number) =>
+    pending.find((p) => p.row === row && p.col === col);
 
   return (
     <div className="flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-50 to-slate-100 rounded-lg shadow-inner">
@@ -66,44 +69,51 @@ const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
              aspectRatio: '1/1'
            }}>
         {board.map((row) =>
-          row.map((cell) => (
-            <button
-              key={`${cell.row}-${cell.col}`}
-              onClick={() => onCellClick?.(cell.row, cell.col)}
-              disabled={!isCurrentPlayerTurn || !onCellClick}
-              className={`
-                relative w-full h-full min-w-[20px] min-h-[20px]
-                border ${getBonusColor(cell)}
-                flex items-center justify-center
-                transition-all duration-150
-                hover:shadow-md
-                disabled:cursor-not-allowed
-                ${cell.tile ? 'bg-white shadow-inner' : ''}
-                ${isValidTarget(cell.row, cell.col) ? 'ring-2 ring-green-500 ring-offset-1' : ''}
-                ${onCellClick ? 'cursor-pointer hover:scale-105' : 'cursor-default'}
-              `}
-              style={{
-                aspectRatio: '1/1'
-              }}
-            >
-              {cell.tile ? (
-                <div className="w-full h-full flex items-center justify-center
-                             bg-gradient-to-br from-amber-100 to-amber-200
-                             rounded shadow-inner border border-amber-300">
-                  <span className="text-lg font-bold text-amber-900 select-none"
-                        style={{ fontSize: 'clamp(0.5rem, 2.5vw, 1rem)' }}>
-                    {cell.tile.char}
-                  </span>
-                  <span className="absolute bottom-0.5 right-1 text-xs font-bold text-amber-700"
-                        style={{ fontSize: 'clamp(0.3rem, 1.5vw, 0.5rem)' }}>
-                    {cell.tile.points}
-                  </span>
-                </div>
-              ) : (
-                <>{getBonusDisplay(cell)}</>
-              )}
-            </button>
-          ))
+          row.map((cell) => {
+            const pendingPlacement = pendingAt(cell.row, cell.col);
+            const displayTile = cell.tile ?? pendingPlacement?.tile ?? null;
+
+            return (
+              <button
+                key={`${cell.row}-${cell.col}`}
+                onClick={() => onCellClick?.(cell.row, cell.col)}
+                disabled={!isCurrentPlayerTurn || !onCellClick}
+                className={`
+                  relative w-full h-full min-w-[20px] min-h-[20px]
+                  border ${getBonusColor(cell)}
+                  flex items-center justify-center
+                  transition-all duration-150
+                  hover:shadow-md
+                  disabled:cursor-not-allowed
+                  ${cell.tile ? 'bg-white shadow-inner' : ''}
+                  ${pendingPlacement ? 'ring-2 ring-green-500' : ''}
+                  ${onCellClick ? 'cursor-pointer hover:scale-105' : 'cursor-default'}
+                `}
+                style={{
+                  aspectRatio: '1/1'
+                }}
+              >
+                {displayTile ? (
+                  <div className={`w-full h-full flex items-center justify-center
+                               rounded shadow-inner border
+                               ${pendingPlacement
+                                 ? 'bg-gradient-to-br from-green-100 to-green-200 border-green-400'
+                                 : 'bg-gradient-to-br from-amber-100 to-amber-200 border-amber-300'}`}>
+                    <span className="text-lg font-bold text-amber-900 select-none"
+                          style={{ fontSize: 'clamp(0.5rem, 2.5vw, 1rem)' }}>
+                      {displayTile.char}
+                    </span>
+                    <span className="absolute bottom-0.5 right-1 text-xs font-bold text-amber-700"
+                          style={{ fontSize: 'clamp(0.3rem, 1.5vw, 0.5rem)' }}>
+                      {displayTile.points}
+                    </span>
+                  </div>
+                ) : (
+                  <>{getBonusDisplay(cell)}</>
+                )}
+              </button>
+            );
+          })
         )}
       </div>
 

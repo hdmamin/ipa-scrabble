@@ -530,11 +530,17 @@ export function calculatePlayerStats(tiles: IPATile[]): PlayerStats {
   };
 }
 
-/** Per-player phoneme stats across all moves they played. */
-export function gameStatsByPlayer(state: RoomState): Map<string, PlayerStats> {
+/**
+ * Per-player stats computed from a (possibly guest-side) GameState's move
+ * history — works on both sides of the wire.
+ */
+export function playerStatsFromHistory(
+  players: { id: string }[],
+  moveHistory: { playerIndex: number; tiles: { tile: IPATile }[] }[]
+): Map<string, PlayerStats> {
   const tilesByPlayer = new Map<string, IPATile[]>();
-  for (const move of state.history) {
-    const player = state.players[move.playerIndex];
+  for (const move of moveHistory) {
+    const player = players[move.playerIndex];
     if (!player) continue;
     const list = tilesByPlayer.get(player.id) ?? [];
     list.push(...move.tiles.map((t) => t.tile));

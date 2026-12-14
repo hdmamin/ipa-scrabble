@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { EasterEggTrigger } from '@/lib/scoring';
+import { EasterEggTrigger } from '@/lib/engine';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface EasterEggDisplayProps {
