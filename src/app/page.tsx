@@ -23,6 +23,8 @@ import {
   Undo2,
   XCircle,
   HelpCircle,
+  UserPlus,
+  X,
 } from 'lucide-react';
 import { GameState, IPATile, createEmptyGame } from '@/lib/game-types';
 import { LINGUIST_NAMES, LINGUISTICS_FACTS } from '@/lib/ipa-tiles';
@@ -219,6 +221,8 @@ export default function IPA_ScrabbleGame() {
   const [peerFound, setPeerFound] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
 
   // Native share sheet exists on mobile; desktop browsers get copy-only
   useEffect(() => {
@@ -233,6 +237,8 @@ export default function IPA_ScrabbleGame() {
   phaseRef.current = gamePhase;
   const backToLobbyRef = useRef<() => void>(() => {});
   const autoJoinedRef = useRef(false);
+  const opponentLeftRef = useRef(false);
+  opponentLeftRef.current = opponentLeft;
 
   const myNetId = myIdRef.current;
   const currentUser = gameState.players.find((p) => p.id === myNetId);
@@ -367,6 +373,23 @@ export default function IPA_ScrabbleGame() {
               setGameState(fromWire(toWire(room)));
               connRef.current?.send({ t: 'welcome', state: toWire(room) });
               toast.success(`${msg.name} reconnected`);
+              return;
+            }
+            // Old opponent is genuinely gone: a new player can take the seat
+            // with a fresh game in the same room.
+            if (opponentLeftRef.current) {
+              const fresh = createRoomState(myIdRef.current, room.players[0].name);
+              roomRef.current = fresh;
+              if (addGuest(fresh, msg.pid, msg.name)) {
+                setPeerConnected(true);
+                setOpponentLeft(false);
+                setPeerFound(true);
+                setPending([]);
+                setSelectedTile(null);
+                setGameState(fromWire(toWire(fresh)));
+                connRef.current?.send({ t: 'welcome', state: toWire(fresh) });
+                toast.success(`${msg.name} joined — new game!`);
+              }
             }
             return;
           }
@@ -642,6 +665,13 @@ export default function IPA_ScrabbleGame() {
     setTimeout(() => setCopied(false), 2000);
   }, [inviteLink]);
 
+  const copyInviteCode = useCallback(() => {
+    navigator.clipboard.writeText(inviteCode);
+    setCodeCopied(true);
+    toast.success('Invite code copied!');
+    setTimeout(() => setCodeCopied(false), 2000);
+  }, [inviteCode]);
+
   const shareInvite = useCallback(async () => {
     // Share is share, copy is copy: if the platform has no share sheet,
     // this button is never rendered, so there is no silent copy fallback.
@@ -756,6 +786,15 @@ export default function IPA_ScrabbleGame() {
             >
               <HelpCircle className="w-5 h-5" />
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowInvite(true)}
+              title="Invite code & link"
+            >
+              <UserPlus className="w-4 h-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Invite</span>
+            </Button>
             <Badge variant={peerConnected ? 'default' : 'destructive'}>
               {peerConnected ? 'Connected' : opponentLeft ? 'Opponent left' : 'Connecting…'}
             </Badge>
@@ -766,6 +805,57 @@ export default function IPA_ScrabbleGame() {
       {/* Main Game Area */}
       <main className="flex-1 container mx-auto px-4 py-6">
         <HowToPlay open={showHelp} onClose={() => setShowHelp(false)} />
+
+        {/* Invite modal — code + link available at all times during play */}
+        {showInvite && (
+          <div
+            className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+            onClick={() => setShowInvite(false)}
+          >
+            <Card
+              className="w-full max-w-md"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <CardContent className="p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-bold">Invite a friend</h2>
+                  <Button variant="ghost" size="icon" onClick={() => setShowInvite(false)}>
+                    <X className="w-5 h-5" />
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold">Invite link</Label>
+                  <div className="flex gap-2">
+                    <Input readOnly value={inviteLink} className="font-mono text-xs" />
+                    <Button onClick={copyInviteLink} variant="outline" size="icon">
+                      {copied ? <CheckCircle2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                  {canShare && (
+                    <Button onClick={shareInvite} variant="outline" className="w-full">
+                      <Share2 className="w-4 h-4 mr-2" />
+                      Share…
+                    </Button>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold">Or the invite code</Label>
+                  <div className="flex gap-2">
+                    <Input readOnly value={inviteCode} className="font-mono" />
+                    <Button onClick={copyInviteCode} variant="outline" size="icon">
+                      {codeCopied ? <CheckCircle2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Same name + same code = reseat into the current game. A different
+                  name starts a fresh game (after the current opponent has left).
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
         <div className="grid lg:grid-cols-4 gap-6">
           {/* Left Panel: Game Info */}
           <div className="lg:col-span-1 order-2 lg:order-1">
@@ -819,9 +909,22 @@ export default function IPA_ScrabbleGame() {
               )}
 
               {opponentLeft && (
-                <div className="absolute inset-0 bg-white/90 flex flex-col items-center justify-center rounded-lg">
+                <div className="absolute inset-0 bg-white/90 flex flex-col items-center justify-center rounded-lg p-4">
                   <XCircle className="w-12 h-12 text-destructive mb-4" />
-                  <p className="text-lg font-semibold mb-4">Your opponent disconnected</p>
+                  <p className="text-lg font-semibold mb-2">Your opponent disconnected</p>
+                  <p className="text-sm text-muted-foreground mb-4 text-center max-w-sm">
+                    If they reload and join with the <strong>same name</strong>, they&apos;ll be
+                    re-seated automatically. To invite someone else instead, share:
+                  </p>
+                  <div className="flex items-center gap-2 mb-4">
+                    <span className="font-mono font-semibold">{inviteCode}</span>
+                    <Button variant="outline" size="icon" onClick={copyInviteCode}>
+                      {codeCopied ? <CheckCircle2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setShowInvite(true)}>
+                      Link & more…
+                    </Button>
+                  </div>
                   <Button onClick={backToLobby}>Back to Lobby</Button>
                 </div>
               )}
