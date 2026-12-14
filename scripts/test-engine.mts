@@ -1,0 +1,237 @@
+// Engine smoke test — run with: npx tsx scripts/test-engine.ts
+//
+// Mocks the dictionary (fetch is stubbed before engine import) and exercises
+// the critical rules: first-move center, straight lines, gaps, crosswords,
+// bonus squares, bingo end-game, wire round-trip.
+
+// --- mock dictionary -------------------------------------------------------
+const mockDict = {
+  entries: {
+    at: ['æt'],
+    cat: ['kæt'],
+    ti: ['tɪ'],
+  },
+  ipaToWords: {
+    æt: ['at'],
+    kæt: ['cat'],
+    'kˈæt': ['cat'],
+    tɪ: ['ti'],
+  },
+};
+
+(globalThis as any).fetch = async () => ({
+  ok: true,
+  json: async () => mockDict,
+});
+
+// Import AFTER the fetch mock is in place
+const {
+  createRoomState,
+  addGuest,
+  playMove,
+  passTurn,
+  exchangeTiles,
+  resign,
+  toWire,
+  fromWire,
+} = await import('../src/lib/engine');
+const { IPA_TILES, createTileBag } = await import('../src/lib/ipa-tiles');
+
+const FULL_BAG = IPA_TILES.reduce((sum, t) => sum + t.count, 0);
+
+let failures = 0;
+function check(name: string, cond: boolean, extra?: unknown) {
+  if (cond) {
+    console.log(`  ✓ ${name}`);
+  } else {
+    failures++;
+    console.error(`  ✗ ${name}`, extra ?? '');
+  }
+}
+
+function tile(char: string, points = 1) {
+  return {
+    id: `t-${char}-${Math.random().toString(36).slice(2, 6)}`,
+    char,
+    type: 'consonant' as const,
+    description: '',
+    points,
+  };
+}
+
+function setup() {
+  const state = createRoomState('host-1', 'Host');
+  addGuest(state, 'guest-1', 'Guest');
+  return state;
+}
+
+async function main() {
+  console.log('lifecycle');
+  {
+    const s = setup();
+    check('game started with 2 players', s.started && s.players.length === 2);
+    check('each player has 7 tiles', s.players.every((p) => p.tiles.length === 7));
+    check(`bag has ${FULL_BAG - 14} tiles left`, s.bag.length === FULL_BAG - 14, s.bag.length);
+    check('tile ids unique', new Set(s.bag.map((t) => t.id)).size === s.bag.length);
+    check('third player rejected', addGuest(s, 'x', 'X') === false);
+  }
+
+  console.log('placement rules');
+  {
+    const s = setup();
+    const host = s.players[0];
+    const k = tile('k'); const a = tile('a'); const t = tile('t');
+    host.tiles = [k, a, t];
+
+    let r = await playMove(s, 'host-1', [{ row: 5, col: 5, tileId: k.id }, { row: 5, col: 6, tileId: a.id }]);
+    check('first move must cover center', !r.ok && /center/.test(r.error ?? ''), r.error);
+
+    r = await playMove(s, 'host-1', [{ row: 5, col: 5, tileId: k.id }]);
+    check('tile away from center rejected', !r.ok);
+
+    r = await playMove(s, 'host-1', [
+      { row: 7, col: 6, tileId: k.id },
+      { row: 9, col: 9, tileId: a.id },
+    ]);
+    check('L-shaped placement rejected', !r.ok && /straight/.test(r.error ?? ''), r.error);
+
+    r = await playMove(s, 'host-1', [
+      { row: 7, col: 5, tileId: k.id },
+      { row: 7, col: 7, tileId: t.id },
+    ]);
+    check('gap in word rejected', !r.ok && /gap/.test(r.error ?? ''), r.error);
+
+    r = await playMove(s, 'guest-1', [{ row: 7, col: 7, tileId: k.id }]);
+    check('not-your-turn rejected', !r.ok && /turn/.test(r.error ?? ''));
+
+    r = await playMove(s, 'host-1', [{ row: 7, col: 7, tileId: 'bogus' }]);
+    check('tile not in rack rejected', !r.ok);
+
+    // Board must be unchanged after rejections
+    check('board untouched after rejections', !s.board[7][7].tile && s.players[0].tiles.length === 3);
+  }
+
+  console.log('scoring & crosswords');
+  {
+    const s = setup();
+    const host = s.players[0];
+    const k = tile('k', 2); const a = tile('æ', 3); const t = tile('t', 1); const i = tile('ɪ', 1);
+    host.tiles = [k, a, t, i];
+
+    // kæt horizontally with æ on the center star
+    let r = await playMove(s, 'host-1', [
+      { row: 7, col: 6, tileId: k.id },
+      { row: 7, col: 7, tileId: a.id },
+      { row: 7, col: 8, tileId: t.id },
+    ]);
+    // k(2)+æ(3)+t(1) = 6, center doubles → 12
+    check('first word "kæt" valid', r.ok, r.error);
+    check('center double-word score = 12', r.score === 12, r.score);
+    check('turn passed to guest', s.turnIndex === 1);
+
+    // Crossword: ɪ on the DL square (8,8), under the t → "tɪ" vertically
+    passTurn(s, 'guest-1');
+    host.tiles = [i];
+    r = await playMove(s, 'host-1', [{ row: 8, col: 8, tileId: i.id }]);
+    // t(1) + ɪ(1)×2 (DL under the new tile) = 3
+    check('crossword move valid', r.ok, r.error);
+    check('crossword + DL square = 3', r.score === 3, r.score);
+    check('word list includes crossword', r.words?.some((w) => w.word === 'tɪ'), r.words);
+    check('old tile did not re-trigger bonuses', s.players[0].score === 15, s.players[0].score);
+  }
+
+  console.log('invalid word rejected');
+  {
+    const s = setup();
+    const host = s.players[0];
+    const z = tile('z'); const q = tile('q');
+    host.tiles = [z, q];
+    const r = await playMove(s, 'host-1', [
+      { row: 7, col: 7, tileId: z.id },
+      { row: 7, col: 8, tileId: q.id },
+    ]);
+    check('non-word rejected', !r.ok && /not a word/.test(r.error ?? ''), r.error);
+    check('board rolled back', !s.board[7][7].tile && !s.board[7][8].tile);
+    check('rack intact after rejection', s.players[0].tiles.length === 2);
+  }
+
+  console.log('bingo & game over');
+  {
+    const s = setup();
+    const host = s.players[0];
+    const k = tile('k', 2); const a = tile('æ', 3); const t = tile('t', 1);
+    host.tiles = [k, a, t];
+    s.bag = [];
+    s.players[1].tiles = [tile('z', 3), tile('v', 2)]; // 5 points leftover
+
+    const r = await playMove(s, 'host-1', [
+      { row: 7, col: 6, tileId: k.id },
+      { row: 7, col: 7, tileId: a.id },
+      { row: 7, col: 8, tileId: t.id },
+    ]);
+    check('bingo detected', r.ok && r.bingo === true, r);
+    // move scored 12; +50 bingo +5 opponent leftover → rack total 67
+    check('bingo + leftover bonus: 12 + 50 + 5 = 67', r.score === 12 && host.score === 67, {
+      score: r.score,
+      total: host.score,
+    });
+    check('game over', s.over === true);
+    check('host wins', s.winner?.id === 'host-1');
+  }
+
+  console.log('double pass ends game when bag empty');
+  {
+    const s = setup();
+    s.bag = [];
+    passTurn(s, 'host-1');
+    check('single pass does not end game', !s.over);
+    passTurn(s, 'guest-1');
+    check('double pass ends game', s.over === true);
+  }
+
+  console.log('exchange & resign');
+  {
+    const s = setup();
+    const before = [...s.players[0].tiles];
+    const r = exchangeTiles(s, 'host-1', [before[0].id, before[1].id]);
+    check('exchange ok', r.ok, r.error);
+    check('rack still 7', s.players[0].tiles.length === 7);
+    check('bag size unchanged', s.bag.length === FULL_BAG - 14);
+    check('turn moved to guest', s.turnIndex === 1);
+
+    const r2 = exchangeTiles(s, 'guest-1', ['nope']);
+    check('exchange rejects wrong player tiles', !r2.ok);
+
+    const r3 = resign(s, 'guest-1');
+    check('resign makes host the winner', r3.ok && s.winner?.id === 'host-1');
+  }
+
+  console.log('wire round-trip');
+  {
+    const s2 = setup();
+    const h2 = s2.players[0];
+    const t2 = tile('t', 1); const a2 = tile('æ', 3);
+    h2.tiles = [t2, a2];
+    await playMove(s2, 'host-1', [
+      { row: 7, col: 7, tileId: a2.id },
+      { row: 7, col: 8, tileId: t2.id },
+    ]);
+
+    const wire = toWire(s2);
+    const gs = fromWire(wire);
+    check('wire players match', gs.players.length === 2 && gs.players[0].name === 'Host');
+    check('wire bag count', gs.bagCount === s2.bag.length);
+    check('wire board reconstructed', gs.board[7][7].tile?.char === 'æ' && gs.board[7][8].tile?.char === 't');
+    check('wire bonus squares intact', gs.board[0][0].type === 'triple-word');
+    check('wire scores match', gs.players[0].score === s2.players[0].score);
+    check('wire turn matches', gs.currentPlayerIndex === s2.turnIndex);
+  }
+
+  console.log(failures === 0 ? '\nALL TESTS PASSED' : `\n${failures} TEST(S) FAILED`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

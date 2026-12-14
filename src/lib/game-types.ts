@@ -93,13 +93,25 @@ export const BONUS_SQUARES: Record<string, 'TW' | 'DW' | 'TL' | 'DL' | 'center'>
   '7,7': 'center',
 };
 
+// Map the compact BONUS_SQUARES codes to BoardCell type names.
+// (The old code assigned the raw codes straight onto cell.type, so no
+// consumer ever matched them and bonus squares never rendered.)
+const BONUS_TYPE: Record<'TW' | 'DW' | 'TL' | 'DL' | 'center', BoardCell['type']> = {
+  TW: 'triple-word',
+  DW: 'double-word',
+  TL: 'triple-letter',
+  DL: 'double-letter',
+  center: 'center',
+};
+
 export function createEmptyBoard(): BoardCell[][] {
   const board: BoardCell[][] = [];
   for (let row = 0; row < 15; row++) {
     board[row] = [];
     for (let col = 0; col < 15; col++) {
       const key = `${row},${col}`;
-      const bonusType = BONUS_SQUARES[key] || 'normal';
+      const code = BONUS_SQUARES[key];
+      const bonusType = code ? BONUS_TYPE[code] : 'normal';
       board[row][col] = {
         row,
         col,

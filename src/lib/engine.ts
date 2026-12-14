@@ -376,8 +376,8 @@ export async function playMove(
   const toDraw = Math.min(RACK_SIZE - player.tiles.length, state.bag.length);
   player.tiles.push(...state.bag.splice(0, toDraw));
 
-  // Bingo: playing the entire rack
-  const bingo = placedTiles.length === RACK_SIZE && player.tiles.length === 0;
+  // Bingo: playing out the entire rack (any remaining count)
+  const bingo = player.tiles.length === 0;
   if (bingo) score += BINGO_BONUS;
 
   player.score += score;
