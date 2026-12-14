@@ -419,7 +419,7 @@ export default function IPA_ScrabbleGame() {
       code,
       (msg) => handleMessageRef.current(msg),
       handleOpponentLeft,
-      (err) => toast.error(`Connection error: ${err.message}`),
+      (err) => toast.error(`Connection error: ${err.message}`, { duration: 12000 }),
       () => setPeerFound(true)
     );
     setIsHost(true);
@@ -436,7 +436,7 @@ export default function IPA_ScrabbleGame() {
       code,
       (msg) => handleMessageRef.current(msg),
       handleOpponentLeft,
-      (err) => toast.error(`Connection error: ${err.message}`),
+      (err) => toast.error(`Connection error: ${err.message}`, { duration: 12000 }),
       () => setPeerFound(true)
     );
     setIsHost(false);

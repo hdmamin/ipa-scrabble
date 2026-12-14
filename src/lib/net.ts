@@ -18,7 +18,7 @@
 //   both:          {t:'bye'}                                  leaving
 
 import { joinRoom, getRelaySockets } from 'trystero';
-import type { Room, MessageAction } from 'trystero';
+import type { Room, MessageAction, RoomError } from 'trystero';
 import { EasterEggTrigger, Placement, WireState, ChallengeVerdict } from './engine';
 
 const APP_ID = 'hdmamin/ipa-scrabble';
@@ -89,9 +89,20 @@ export function connectToRoom(
 
   room.onPeerJoin(() => onPeerFound?.());
 
-  room.onError((err) => {
-    // Room-full is expected when a third person tries to crash a game
-    onError?.(err instanceof Error ? err : new Error(String(err)));
+  room.onError((err: RoomError) => {
+    // RoomError is a plain object, not an Error — flatten it into something
+    // readable so the UI toast shows the code and underlying cause.
+    const cause =
+      err.cause instanceof Error
+        ? err.cause.message
+        : err.cause !== undefined
+          ? String(err.cause)
+          : '';
+    const friendly = new Error(
+      `[${err.code}] ${err.message}${cause ? ` — ${cause}` : ''}`
+    );
+    console.error('[trystero]', err);
+    onError?.(friendly);
   });
 
   room.onUserLeave(() => onOpponentLeft());
