@@ -217,7 +217,7 @@ export default function IPA_ScrabbleGame() {
   const [easterEgg, setEasterEgg] = useState<EasterEggTrigger | null>(null);
   const [dictStatus, setDictStatus] = useState<DictionaryStatus>('idle');
   const [relayCount, setRelayCount] = useState(0);
-  const [connStats, setConnStats] = useState({ sent: 0, received: 0, decryptFailures: 0 });
+  const [connStats, setConnStats] = useState({ sent: 0, received: 0, dropped: 0, decryptFailures: 0 });
   const [peerFound, setPeerFound] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -287,7 +287,7 @@ export default function IPA_ScrabbleGame() {
       const stats = connRef.current?.getStats();
       if (stats) {
         setRelayCount(stats.relayCount);
-        setConnStats({ sent: stats.sent, received: stats.received, decryptFailures: stats.decryptFailures });
+        setConnStats({ sent: stats.sent, received: stats.received, dropped: stats.dropped, decryptFailures: stats.decryptFailures });
       }
     };
     const timer = setInterval(tick, peerConnected ? 5000 : 3000);
@@ -1018,7 +1018,7 @@ const WaitingForOpponent: React.FC<{
   isHost: boolean;
   peerFound: boolean;
   relayCount: number;
-  connStats: { sent: number; received: number; decryptFailures: number };
+  connStats: { sent: number; received: number; dropped: number; decryptFailures: number };
   canShare: boolean;
 }> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, relayCount, connStats, canShare }) => {
   const statusLine = peerFound
@@ -1027,8 +1027,8 @@ const WaitingForOpponent: React.FC<{
       ? `Connecting to relays (${relayCount} connected)…`
       : 'Connecting to relays…';
   const diagLine = `relays: ${relayCount} · sent: ${connStats.sent} · received: ${connStats.received}${
-    connStats.decryptFailures > 0 ? ` · decrypt errors: ${connStats.decryptFailures}` : ''
-  }`;
+    connStats.dropped > 0 ? ` · dropped: ${connStats.dropped}` : ''
+  }${connStats.decryptFailures > 0 ? ` · decrypt errors: ${connStats.decryptFailures}` : ''}`;
 
   if (!isHost) {
     return (

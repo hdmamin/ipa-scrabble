@@ -68,8 +68,8 @@ const HEARTBEAT_MS = 10_000;
 // departure is caught immediately by the 'bye' message; this timeout is
 // the last-resort net for vanished connections.
 const TIMEOUT_MS = 120_000;
-const MAX_SKEW_PAST_S = 600; // ignore events older than this
-const MAX_SKEW_FUTURE_S = 120;
+const MAX_SKEW_PAST_S = 3600; // ignore events older than this
+const SKEW_WARN_FUTURE_S = 120; // warn (but don't drop) if clock appears this far ahead
 const PUBLISH_RETRIES = 3;
 
 export type GameCommand =
@@ -100,6 +100,7 @@ export interface PeerStats {
   relayCount: number;
   sent: number;
   received: number;
+  dropped: number;
   decryptFailures: number;
 }
 
@@ -201,7 +202,8 @@ export function connectToRoom(
   const seenIds = new Set<string>();
   // Messages sent before the key is derived / relays are up
   const outbox: AnyMessage[] = [];
-  const stats = { sent: 0, received: 0, decryptFailures: 0 };
+  const stats = { sent: 0, received: 0, dropped: 0, decryptFailures: 0 };
+  let skewWarned = false;
 
   const filter: Filter = {
     kinds: [EVENT_KIND],
@@ -218,11 +220,19 @@ export function connectToRoom(
     if (seenIds.size > 5000) seenIds.clear();
 
     const now = Math.floor(Date.now() / 1000);
-    if (
-      ev.created_at < now - MAX_SKEW_PAST_S ||
-      ev.created_at > now + MAX_SKEW_FUTURE_S
-    ) {
-      return; // stale or clock-skewed replay
+    if (ev.created_at < now - MAX_SKEW_PAST_S) {
+      stats.dropped += 1;
+      return; // stale replay
+    }
+    // Clock skew used to silently DROP every message from a machine whose
+    // clock ran ahead — producing one-way silence. Now we process it and
+    // just warn once, so a skewed clock degrades gracefully instead of
+    // breaking the game.
+    if (ev.created_at > now + SKEW_WARN_FUTURE_S && !skewWarned) {
+      skewWarned = true;
+      console.warn(
+        `[nostr] opponent's clock appears ~${ev.created_at - now}s ahead — processing anyway`
+      );
     }
 
     lastRx = Date.now();
@@ -331,9 +341,13 @@ export function connectToRoom(
     if (closed) return;
     send({ t: 'ping' });
     const quiet = Date.now() - lastRx;
-    if (everReceived && !opponentGone && quiet > 45_000 && Date.now() - lastResub > 60_000) {
+    // Self-heal a possibly-dead subscription — INCLUDING before the first
+    // message ever arrives (a host waiting for a guest must also recover).
+    if (!opponentGone && quiet > 45_000 && Date.now() - lastResub > 60_000) {
       resubscribe();
     }
+    // Only declare the opponent gone once we've actually met them; a host
+    // simply waiting for a guest to join is normal, not a disconnection.
     if (everReceived && !opponentGone && quiet > TIMEOUT_MS) {
       opponentGone = true;
       onOpponentLeft();
@@ -397,6 +411,7 @@ export function connectToRoom(
       relayCount: [...pool.listConnectionStatus().values()].filter(Boolean).length,
       sent: stats.sent,
       received: stats.received,
+      dropped: stats.dropped,
       decryptFailures: stats.decryptFailures,
     }),
   };
