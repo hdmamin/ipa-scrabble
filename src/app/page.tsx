@@ -205,6 +205,12 @@ export default function IPA_ScrabbleGame() {
   const [dictStatus, setDictStatus] = useState<DictionaryStatus>('idle');
   const [relayCount, setRelayCount] = useState(0);
   const [peerFound, setPeerFound] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+
+  // Native share sheet exists on mobile; desktop browsers get copy-only
+  useEffect(() => {
+    setCanShare(typeof navigator !== 'undefined' && !!navigator.share);
+  }, []);
 
   // Refs that must not trigger re-renders
   const myIdRef = useRef<string>(generatePlayerId());
@@ -608,20 +614,19 @@ export default function IPA_ScrabbleGame() {
   }, [inviteLink]);
 
   const shareInvite = useCallback(async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'IPA Scrabble',
-          text: `Join my IPA Scrabble game!`,
-          url: inviteLink,
-        });
-        return;
-      } catch {
-        /* fall through to copy */
-      }
+    // Share is share, copy is copy: if the platform has no share sheet,
+    // this button is never rendered, so there is no silent copy fallback.
+    if (!navigator.share) return;
+    try {
+      await navigator.share({
+        title: 'IPA Scrabble',
+        text: 'Join my IPA Scrabble game!',
+        url: inviteLink,
+      });
+    } catch {
+      /* user cancelled — do nothing */
     }
-    copyInviteLink();
-  }, [inviteLink, copyInviteLink]);
+  }, [inviteLink]);
 
   // ------------------------------------------------------------- render: lobby
 
@@ -753,6 +758,7 @@ export default function IPA_ScrabbleGame() {
                   isHost={isHost}
                   peerFound={peerFound}
                   relayCount={relayCount}
+                  canShare={canShare}
                 />
               ) : (
                 <ScrabbleBoard
@@ -851,7 +857,8 @@ const WaitingForOpponent: React.FC<{
   isHost: boolean;
   peerFound: boolean;
   relayCount: number;
-}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, relayCount }) => {
+  canShare: boolean;
+}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, relayCount, canShare }) => {
   const statusLine = peerFound
     ? 'Opponent found — establishing a direct connection…'
     : relayCount > 0
@@ -885,14 +892,16 @@ const WaitingForOpponent: React.FC<{
         </AlertDescription>
       </Alert>
       <div className="flex gap-2 justify-center">
-        <Button onClick={onShare} size="lg">
-          <Share2 className="w-4 h-4 mr-2" />
-          Share Invite Link
-        </Button>
-        <Button onClick={onCopy} variant="outline" size="lg">
+        <Button onClick={onCopy} size="lg">
           {copied ? <CheckCircle2 className="w-4 h-4 mr-2" /> : <Copy className="w-4 h-4 mr-2" />}
-          {copied ? 'Copied!' : 'Copy'}
+          {copied ? 'Link copied!' : 'Copy invite link'}
         </Button>
+        {canShare && (
+          <Button onClick={onShare} variant="outline" size="lg">
+            <Share2 className="w-4 h-4 mr-2" />
+            Share…
+          </Button>
+        )}
       </div>
       <div className="p-3 bg-blue-50 rounded-lg border border-blue-200 max-w-md mx-auto">
         <p className="text-xs text-blue-700 break-all font-mono">{inviteLink}</p>
