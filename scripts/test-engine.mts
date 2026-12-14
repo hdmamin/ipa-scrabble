@@ -170,8 +170,9 @@ async function main() {
       { row: 7, col: 8, tileId: t.id },
     ]);
     check('bingo detected', r.ok && r.bingo === true, r);
-    // move scored 12; +50 bingo +5 opponent leftover → rack total 67
-    check('bingo + leftover bonus: 12 + 50 + 5 = 67', r.score === 12 && host.score === 67, {
+    // move scored 12 + 50 bingo = 62 on the turn; +5 opponent leftover settled
+    // into the player total → 67
+    check('bingo scores 62 on the turn, 67 total with leftover', r.score === 62 && host.score === 67, {
       score: r.score,
       total: host.score,
     });
