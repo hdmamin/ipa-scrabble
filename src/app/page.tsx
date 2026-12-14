@@ -6,6 +6,7 @@ import TileRack from '@/components/tile-rack';
 import GameInfo from '@/components/game-info';
 import GameStatsPanel from '@/components/game-stats-panel';
 import EasterEggDisplay from '@/components/easter-egg-display';
+import HowToPlay from '@/components/how-to-play';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +22,7 @@ import {
   Share2,
   Undo2,
   XCircle,
+  HelpCircle,
 } from 'lucide-react';
 import { GameState, IPATile, createEmptyGame } from '@/lib/game-types';
 import { LINGUIST_NAMES, LINGUISTICS_FACTS } from '@/lib/ipa-tiles';
@@ -73,9 +75,10 @@ interface LobbyScreenProps {
   onHostGame: (playerName: string) => void;
   onJoinGame: (inviteCode: string, playerName: string) => void;
   dictStatus: DictionaryStatus;
+  onShowHelp: () => void;
 }
 
-const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictStatus }) => {
+const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictStatus, onShowHelp }) => {
   const [playerName, setPlayerName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [randomFact, setRandomFact] = useState('');
@@ -178,6 +181,14 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictS
             </AlertDescription>
           </Alert>
 
+          <button
+            onClick={onShowHelp}
+            className="w-full text-sm text-blue-600 hover:underline flex items-center justify-center gap-1"
+          >
+            <HelpCircle className="w-4 h-4" />
+            New here? How to play
+          </button>
+
           <p className="text-xs text-center text-muted-foreground">
             No accounts, no installs — you and a friend just need this page open in
             your browsers.
@@ -207,6 +218,7 @@ export default function IPA_ScrabbleGame() {
   const [connStats, setConnStats] = useState({ sent: 0, received: 0, decryptFailures: 0 });
   const [peerFound, setPeerFound] = useState(false);
   const [canShare, setCanShare] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
 
   // Native share sheet exists on mobile; desktop browsers get copy-only
   useEffect(() => {
@@ -641,11 +653,15 @@ export default function IPA_ScrabbleGame() {
 
   if (gamePhase === 'lobby') {
     return (
-      <LobbyScreen
-        onHostGame={handleHostGame}
-        onJoinGame={handleJoinGame}
-        dictStatus={dictStatus}
-      />
+      <>
+        <LobbyScreen
+          onHostGame={handleHostGame}
+          onJoinGame={handleJoinGame}
+          dictStatus={dictStatus}
+          onShowHelp={() => setShowHelp(true)}
+        />
+        <HowToPlay open={showHelp} onClose={() => setShowHelp(false)} />
+      </>
     );
   }
 
@@ -724,6 +740,14 @@ export default function IPA_ScrabbleGame() {
                 Dictionary…
               </Badge>
             )}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowHelp(true)}
+              title="How to play"
+            >
+              <HelpCircle className="w-5 h-5" />
+            </Button>
             <Badge variant={peerConnected ? 'default' : 'destructive'}>
               {peerConnected ? 'Connected' : opponentLeft ? 'Opponent left' : 'Connecting…'}
             </Badge>
@@ -733,6 +757,7 @@ export default function IPA_ScrabbleGame() {
 
       {/* Main Game Area */}
       <main className="flex-1 container mx-auto px-4 py-6">
+        <HowToPlay open={showHelp} onClose={() => setShowHelp(false)} />
         <div className="grid lg:grid-cols-4 gap-6">
           {/* Left Panel: Game Info */}
           <div className="lg:col-span-1 order-2 lg:order-1">
@@ -795,6 +820,11 @@ export default function IPA_ScrabbleGame() {
             </div>
 
             {/* Move controls */}
+            {isMyTurn && pending.length === 0 && !selectedTile && (
+              <p className="mt-3 text-center text-xs text-muted-foreground">
+                Click a tile in your rack, then click a board square to place it.
+              </p>
+            )}
             {pending.length > 0 && isMyTurn && (
               <div className="mt-4 flex flex-col sm:flex-row gap-2 justify-center">
                 <Button onClick={handlePlayMove} size="lg" disabled={submitting} className="flex-1 sm:flex-none">
