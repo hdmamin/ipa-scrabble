@@ -39,16 +39,27 @@ const APP_ID = 'hdmamin/ipa-scrabble';
 const ROOM_TAG = 'r';
 const EVENT_KIND = 20000; // ephemeral event — relays don't store it
 
-// A spread of public relays; nostr-tools tolerates any that are down.
+// A broad slice of the relay pool that provably signaled between the
+// user's own machines under the previous (WebRTC) transport, plus a few
+// high-traffic relays. nostr-tools tolerates any that are down; the more
+// healthy relays, the higher the chance at least one routes both ways.
 const RELAYS = [
-  'wss://relay.damus.io',
   'wss://relay.ditto.pub',
   'wss://nos.lol',
-  'wss://nostr.data.haus',
-  'wss://nostr.wine',
   'wss://relay.primal.net',
-  'wss://nostr.overmind.lol',
+  'wss://relay.snort.social',
+  'wss://relay.nostr.net',
+  'wss://relay.notoshi.win',
+  'wss://nostr.data.haus',
   'wss://bucket.coracle.social',
+  'wss://no.str.cr',
+  'wss://nostr-01.yakihonne.com',
+  'wss://nostr.chaima.info',
+  'wss://relay.minibolt.info',
+  'wss://relay.guggero.org',
+  'wss://yabu.me',
+  'wss://soloco.nl',
+  'wss://nostr.overmind.lol',
 ];
 
 const HEARTBEAT_MS = 10_000;
@@ -81,11 +92,20 @@ export type AnyMessage =
   | { t: 'ping' }
   | { t: 'bye' };
 
+export interface PeerStats {
+  relayCount: number;
+  sent: number;
+  received: number;
+  decryptFailures: number;
+}
+
 export interface PeerConnection {
   send: (msg: AnyMessage) => void;
   leave: () => Promise<void>;
   /** How many relays currently have an open socket (diagnostics). */
   getRelayCount: () => number;
+  /** Message counters for the waiting-screen diagnostics. */
+  getStats: () => PeerStats;
 }
 
 function normalizeRoomId(inviteCode: string): string {
@@ -176,6 +196,7 @@ export function connectToRoom(
   const seenIds = new Set<string>();
   // Messages sent before the key is derived / relays are up
   const outbox: AnyMessage[] = [];
+  const stats = { sent: 0, received: 0, decryptFailures: 0 };
 
   const filter: Filter = { kinds: [EVENT_KIND], [`#${ROOM_TAG}`]: [roomId] };
 
@@ -195,6 +216,7 @@ export function connectToRoom(
       }
 
       lastRx = Date.now();
+      stats.received += 1;
       if (!everReceived) {
         everReceived = true;
         onPeerFound?.();
@@ -203,7 +225,16 @@ export function connectToRoom(
       getKey()
         .then((key) => decryptMsg(key, ev.content))
         .then((msg) => {
-          if (msg && !closed) onMessage(msg);
+          if (!msg) {
+            stats.decryptFailures += 1;
+            if (stats.decryptFailures <= 3) {
+              console.error(
+                `[nostr] undecryptable message received (${stats.decryptFailures} total) — key mismatch?`
+              );
+            }
+            return;
+          }
+          if (!closed) onMessage(msg);
         })
         .catch(() => {});
     },
@@ -226,6 +257,7 @@ export function connectToRoom(
     if (!results.some((r) => r.status === 'fulfilled')) {
       throw new Error('no relay accepted the publish');
     }
+    countSent();
   };
 
   const drainOutbox = async () => {
@@ -254,6 +286,10 @@ export function connectToRoom(
     if (closed) return;
     outbox.push(msg);
     drainOutbox().catch(() => {});
+  };
+
+  const countSent = () => {
+    stats.sent += 1;
   };
 
   // Heartbeat: keeps presence alive and detects a vanished opponent
@@ -308,5 +344,11 @@ export function connectToRoom(
     leave: wrappedLeave,
     getRelayCount: () =>
       [...pool.listConnectionStatus().values()].filter(Boolean).length,
+    getStats: () => ({
+      relayCount: [...pool.listConnectionStatus().values()].filter(Boolean).length,
+      sent: stats.sent,
+      received: stats.received,
+      decryptFailures: stats.decryptFailures,
+    }),
   };
 }

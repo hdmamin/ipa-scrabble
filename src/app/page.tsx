@@ -204,6 +204,7 @@ export default function IPA_ScrabbleGame() {
   const [easterEgg, setEasterEgg] = useState<EasterEggTrigger | null>(null);
   const [dictStatus, setDictStatus] = useState<DictionaryStatus>('idle');
   const [relayCount, setRelayCount] = useState(0);
+  const [connStats, setConnStats] = useState({ sent: 0, received: 0, decryptFailures: 0 });
   const [peerFound, setPeerFound] = useState(false);
   const [canShare, setCanShare] = useState(false);
 
@@ -260,13 +261,18 @@ export default function IPA_ScrabbleGame() {
     };
   }, []);
 
-  // Poll live relay count while a connection is pending (diagnostics)
+  // Poll relay + message stats while a connection is pending (diagnostics)
   useEffect(() => {
     if (gamePhase !== 'playing' || peerConnected) return;
-    const timer = setInterval(() => {
-      setRelayCount(connRef.current?.getRelayCount() ?? 0);
-    }, 3000);
-    setRelayCount(connRef.current?.getRelayCount() ?? 0);
+    const tick = () => {
+      const stats = connRef.current?.getStats();
+      if (stats) {
+        setRelayCount(stats.relayCount);
+        setConnStats({ sent: stats.sent, received: stats.received, decryptFailures: stats.decryptFailures });
+      }
+    };
+    const timer = setInterval(tick, 3000);
+    tick();
     return () => clearInterval(timer);
   }, [gamePhase, peerConnected]);
 
@@ -460,7 +466,10 @@ export default function IPA_ScrabbleGame() {
       }
       if (attempts > 30) {
         clearInterval(timer);
-        toast.error("Couldn't reach that game — is it still open?");
+        toast.error(
+          "No response from that game after 60 seconds — the relays may be blocked on this network. Try a different network (e.g. a phone hotspot).",
+          { duration: 15000 }
+        );
         backToLobbyRef.current();
         return;
       }
@@ -758,6 +767,7 @@ export default function IPA_ScrabbleGame() {
                   isHost={isHost}
                   peerFound={peerFound}
                   relayCount={relayCount}
+                  connStats={connStats}
                   canShare={canShare}
                 />
               ) : (
@@ -857,13 +867,17 @@ const WaitingForOpponent: React.FC<{
   isHost: boolean;
   peerFound: boolean;
   relayCount: number;
+  connStats: { sent: number; received: number; decryptFailures: number };
   canShare: boolean;
-}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, relayCount, canShare }) => {
+}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, relayCount, connStats, canShare }) => {
   const statusLine = peerFound
     ? 'Opponent found — syncing game state…'
     : relayCount > 0
       ? `Connecting to relays (${relayCount} connected)…`
       : 'Connecting to relays…';
+  const diagLine = `relays: ${relayCount} · sent: ${connStats.sent} · received: ${connStats.received}${
+    connStats.decryptFailures > 0 ? ` · decrypt errors: ${connStats.decryptFailures}` : ''
+  }`;
 
   if (!isHost) {
     return (
@@ -871,6 +885,7 @@ const WaitingForOpponent: React.FC<{
         <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-muted-foreground" />
         <p className="text-muted-foreground">Looking for the game…</p>
         <p className="text-xs text-muted-foreground mt-2">{statusLine}</p>
+        <p className="text-[10px] text-muted-foreground/60 mt-1 font-mono">{diagLine}</p>
         <p className="text-xs text-muted-foreground mt-2">
           Make sure your friend has hosted with code{' '}
           <span className="font-mono font-semibold">{inviteCode}</span>
@@ -884,6 +899,7 @@ const WaitingForOpponent: React.FC<{
       <Loader2 className="w-10 h-10 animate-spin mx-auto text-muted-foreground" />
       <p className="font-semibold">Waiting for player 2 to join…</p>
       <p className="text-xs text-muted-foreground">{statusLine}</p>
+      <p className="text-[10px] text-muted-foreground/60 font-mono">{diagLine}</p>
       <Alert className="text-left">
         <CheckCircle2 className="h-4 w-4" />
         <AlertDescription className="text-sm">
