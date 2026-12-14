@@ -32,6 +32,7 @@ export interface GameState {
   players: Player[];
   currentPlayerIndex: number;
   tileBag: IPATile[];
+  bagCount: number;
   gameStarted: boolean;
   gameOver: boolean;
   winner: Player | null;
@@ -120,6 +121,7 @@ export function createEmptyGame(): GameState {
     players: [],
     currentPlayerIndex: 0,
     tileBag: [],
+    bagCount: 0,
     gameStarted: false,
     gameOver: false,
     winner: null,
