@@ -434,7 +434,20 @@ export default function IPA_ScrabbleGame() {
           } else if (cmd.kind === 'exchange') {
             outcome = exchangeTiles(room, msg.pid, cmd.tileIds);
           } else if (cmd.kind === 'challenge') {
-            const verdict = await challengeMove(room, msg.pid);
+            let verdict;
+            try {
+              verdict = await challengeMove(room, msg.pid);
+            } catch (err) {
+              // The dictionary fetch failed on the HOST — challengeMove
+              // would otherwise see "no matches" and wrongly retract the
+              // move. Reject the challenge instead so the board is untouched.
+              console.error('[challenge] dictionary unavailable on host', err);
+              connRef.current?.send({
+                t: 'reject',
+                reason: "Can't verify words right now (the dictionary failed to load on the host's machine) — the challenge was not counted. Try again in a moment.",
+              });
+              return;
+            }
             if (verdict.error) {
               connRef.current?.send({ t: 'reject', reason: verdict.error });
               return;
@@ -667,7 +680,12 @@ export default function IPA_ScrabbleGame() {
       );
       return;
     }
-    sendCommand({ kind: 'challenge' });
+    // A dictionary hiccup mid-validation would reject the promise and the
+    // challenge would silently vanish — surface it instead.
+    Promise.resolve(sendCommand({ kind: 'challenge' })).catch((err) => {
+      console.error('[challenge] failed', err);
+      toast.error("Challenge failed — the dictionary couldn't be checked. Try again.");
+    });
   }, [sendCommand, dictStatus]);
 
   const handleResign = useCallback(() => {
