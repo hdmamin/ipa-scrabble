@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "IPA Scrabble",
   description:
-    "Multiplayer Scrabble with the International Phonetic Alphabet — peer-to-peer, no accounts, no servers.",
+    "Multiplayer Scrabble with the International Phonetic Alphabet — play with a friend from anywhere, no accounts.",
   keywords: ["IPA", "Scrabble", "phonetics", "linguistics", "multiplayer game"],
 };
 
@@ -27,6 +27,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
+        suppressHydrationWarning
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
         {children}
