@@ -216,7 +216,8 @@ export default function IPA_ScrabbleGame() {
   const [submitting, setSubmitting] = useState(false);
   const [easterEgg, setEasterEgg] = useState<EasterEggTrigger | null>(null);
   const [dictStatus, setDictStatus] = useState<DictionaryStatus>('idle');
-  const [relayCount, setRelayCount] = useState(0);
+  const [peersOnline, setPeersOnline] = useState(0);
+  const [fbConnected, setFbConnected] = useState(false);
   const [connStats, setConnStats] = useState({ sent: 0, received: 0, dropped: 0, decryptFailures: 0 });
   const [peerFound, setPeerFound] = useState(false);
   const [canShare, setCanShare] = useState(false);
@@ -288,14 +289,15 @@ export default function IPA_ScrabbleGame() {
     };
   }, []);
 
-  // Poll relay + message stats while in a game (diagnostics — visible on
+  // Poll connection + message stats while in a game (diagnostics — visible on
   // the waiting screens and as a tiny header counter during play)
   useEffect(() => {
     if (gamePhase !== 'playing') return;
     const tick = () => {
       const stats = connRef.current?.getStats();
       if (stats) {
-        setRelayCount(stats.relayCount);
+        setPeersOnline(stats.peersOnline);
+        setFbConnected(stats.connected);
         setConnStats({ sent: stats.sent, received: stats.received, dropped: stats.dropped, decryptFailures: stats.decryptFailures });
       }
     };
@@ -529,7 +531,7 @@ export default function IPA_ScrabbleGame() {
       if (attempts > 30) {
         clearInterval(timer);
         toast.error(
-          "No response from that game after 60 seconds — the relays may be blocked on this network. Try a different network (e.g. a phone hotspot).",
+          "No response from that game after 60 seconds — Firebase may be unreachable on this network. Try a different network (e.g. a phone hotspot).",
           { duration: 15000 }
         );
         backToLobbyRef.current();
@@ -664,7 +666,8 @@ export default function IPA_ScrabbleGame() {
     setPeerConnected(false);
     setOpponentLeft(false);
     setPeerFound(false);
-    setRelayCount(0);
+    setPeersOnline(0);
+    setFbConnected(false);
     setIsHost(false);
     setInviteCode('');
   }, []);
@@ -820,7 +823,7 @@ export default function IPA_ScrabbleGame() {
             {gameState.gameStarted && (
               <span
                 className="text-[10px] text-muted-foreground font-mono"
-                title="Messages sent (↑) / received (↓) via relays this session"
+                title="Messages sent (↑) / received (↓) via Firebase this session"
               >
                 ↑{connStats.sent} ↓{connStats.received}
                 {connStats.decryptFailures > 0 ? ` ✕${connStats.decryptFailures}` : ''}
@@ -917,7 +920,8 @@ export default function IPA_ScrabbleGame() {
                   onShare={shareInvite}
                   isHost={isHost}
                   peerFound={peerFound}
-                  relayCount={relayCount}
+                  peersOnline={peersOnline}
+                  fbConnected={fbConnected}
                   connStats={connStats}
                   canShare={canShare}
                 />
@@ -1035,16 +1039,19 @@ const WaitingForOpponent: React.FC<{
   onShare: () => void;
   isHost: boolean;
   peerFound: boolean;
-  relayCount: number;
+  peersOnline: number;
+  fbConnected: boolean;
   connStats: { sent: number; received: number; dropped: number; decryptFailures: number };
   canShare: boolean;
-}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, relayCount, connStats, canShare }) => {
+}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, peersOnline, fbConnected, connStats, canShare }) => {
   const statusLine = peerFound
     ? 'Opponent found — syncing game state…'
-    : relayCount > 0
-      ? `Connecting to relays (${relayCount} connected)…`
-      : 'Connecting to relays…';
-  const diagLine = `relays: ${relayCount} · sent: ${connStats.sent} · received: ${connStats.received}${
+    : fbConnected
+      ? peersOnline > 0
+        ? `Opponent in room — connecting… (${peersOnline} online)`
+        : 'Connected — waiting for opponent…'
+      : 'Connecting to Firebase…';
+  const diagLine = `firebase: ${fbConnected ? 'online' : 'offline'} · peers: ${peersOnline} · sent: ${connStats.sent} · received: ${connStats.received}${
     connStats.dropped > 0 ? ` · dropped: ${connStats.dropped}` : ''
   }${connStats.decryptFailures > 0 ? ` · decrypt errors: ${connStats.decryptFailures}` : ''}`;
 

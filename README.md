@@ -1,14 +1,15 @@
 # IPA Scrabble
 
 Play Scrabble with the International Phonetic Alphabet — against a friend,
-anywhere, with **no server, no accounts, and nothing to install**. Both
-players just open the same URL.
+anywhere, with **no accounts and nothing to install**. Both players just
+open the same URL.
 
-Game traffic flows through public nostr relays (the same free infrastructure
-the Nostr protocol uses for decentralized messaging), encrypted end-to-end
-with a key derived from the invite code. Relay operators see only
-ciphertext. This works from any network — unlike peer-to-peer WebRTC,
-which restrictive networks (CGNAT, corporate firewalls) can block.
+Game traffic flows through a free **Firebase Realtime Database** instance,
+encrypted end-to-end with a key derived from the invite code — Firebase (and
+everyone else) sees only ciphertext. Unlike serverless P2P (WebRTC), which
+restrictive networks like CGNAT and corporate firewalls can block, every
+client keeps one outbound connection to a single well-known server, so
+delivery is fast and reliable from any network.
 
 ## How to play
 
@@ -66,7 +67,7 @@ npm run dict          # regenerate the IPA dictionary from CMUdict
 | Piece | File | Notes |
 |---|---|---|
 | Game rules | `src/lib/engine.ts` | Pure state machine: placement rules, crossword detection, scoring, easter eggs, game over |
-| Networking | `src/lib/net.ts` | nostr-relay transport: encrypted messages over public relays, heartbeat presence |
+| Networking | `src/lib/net.ts` | Firebase RTDB transport: per-room encrypted message queues + presence map |
 | Dictionary | `src/lib/word-validation.ts` | Lazily fetches `public/data/cmudict-ipa.json` (~8 MB) at runtime |
 | UI | `src/app/page.tsx` + `src/components/` | Next.js 15 static export; host-authoritative rendering |
 
@@ -93,17 +94,21 @@ The game is a static site — any static host works:
 - Guest resume works (refresh/rejoin re-seats you mid-game), but a game is
   lost if the **host** closes their tab — the host is the authority and the
   game lives in their browser.
-- Connectivity depends on the public nostr relays being up (they are
-  free, decentralized infrastructure with no SLA). Messages are encrypted
-  end-to-end; the invite code is the secret that unlocks the game room.
+- Connectivity depends on the Firebase project (`ipa-scrabble`) being up —
+  the free/Spark tier, which is plenty for two-player text traffic. Deploy
+  the rules in `database-rules.json` (Firebase console → Realtime Database →
+  Rules). Messages are encrypted end-to-end; the invite code is the secret
+  that unlocks the game room.
 - The ː and ̃ modifier tiles can't appear in dictionary words, so words
   containing them won't validate (they're 0-point spice).
 
 ## Credits
 
 - **CMUdict**: Carnegie Mellon University Speech Group (CMU Public License)
-- **Trystero** → removed: browsers behind restrictive NATs can't complete
-  direct WebRTC links, and no browser exposes Tailscale interfaces as ICE
-  candidates. Game messages now ride public nostr relays instead.
-- **nostr-tools**: the nostr protocol implementation (MIT)
+- **Trystero / WebRTC** → removed: browsers behind restrictive NATs can't
+  complete direct browser-to-browser links. Public **nostr relays** →
+  removed: delivery proved flaky across networks.
+- **Firebase Realtime Database** (free Spark tier): the current transport —
+  one durable, reconnecting WebSocket per client, instant delivery, built-in
+  presence. Messages stay encrypted with an invite-code-derived key.
 - **Next.js / React / Tailwind / shadcn-style UI / sonner / framer-motion**

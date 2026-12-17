@@ -1,0 +1,20 @@
+<script type="module">
+  // Import the functions you need from the SDKs you need
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  // TODO: Add SDKs for Firebase products that you want to use
+  // https://firebase.google.com/docs/web/setup#available-libraries
+
+  // Your web app's Firebase configuration
+  const firebaseConfig = {
+    apiKey: "AIzaSyAoW4dwQDF8f46uo4JNcgoq2WtnOasfomw",
+    authDomain: "ipa-scrabble.firebaseapp.com",
+    databaseURL: "https://ipa-scrabble-default-rtdb.firebaseio.com",
+    projectId: "ipa-scrabble",
+    storageBucket: "ipa-scrabble.firebasestorage.app",
+    messagingSenderId: "703528287691",
+    appId: "1:703528287691:web:35b32865fa149eaad9ca4e"
+  };
+
+  // Initialize Firebase
+  const app = initializeApp(firebaseConfig);
+</script>

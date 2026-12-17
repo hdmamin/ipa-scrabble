@@ -1,18 +1,29 @@
-// Peer-to-peer transport for IPA Scrabble over public nostr relays.
+// Transport for IPA Scrabble over Firebase Realtime Database.
 //
-// Why not WebRTC (Trystero)? Browsers behind restrictive NATs (CGNAT,
-// corporate networks) refuse the direct browser-to-browser link, and no
-// browser exposes Tailscale interfaces as ICE candidates — so a pure-P2P
-// design cannot guarantee connectivity. The nostr relays, by contrast, are
-// reachable from anywhere that can load a web page: both clients keep an
-// outbound WebSocket open and exchange encrypted game messages through them.
+// Why not WebRTC/nostr? Browsers behind restrictive NATs refuse the direct
+// browser-to-browser link, and public relays proved flaky (drops, blocked
+// networks, stale events). The Firebase RTDB free tier gives every client a
+// durable, reconnecting WebSocket to one well-known server — no NAT
+// traversal, no relay gossip, instant delivery, and built-in presence via
+// .info/connected + onDisconnect.
 //
-// Trust model: the invite code is the secret. It derives an AES-256-GCM key
-// (PBKDF2, 100k iterations), so relay operators see only ciphertext. Anyone
-// who knows the code can join the room — same as the old P2P room model.
+// Trust model: the invite code is still the secret. Messages are encrypted
+// with an AES-256-GCM key derived from the code (PBKDF2, 100k iterations),
+// so a Firebase operator (or anyone who guesses the room path) sees only
+// ciphertext. Anyone who knows the code can join — same room model as before.
 //
-// Protocol (unchanged from the P2P version, tagged by `t`). Every guest→host
-// message carries an app-level `pid` (player id).
+// Room layout in the database:
+//
+//   rooms/<roomId>/m/g/<pushId>   guest→host queue (pushed by the guest)
+//   rooms/<roomId>/m/h/<pushId>   host→guest queue (pushed by the host)
+//   rooms/<roomId>/p/<peerId>     presence: {name, t: serverTimestamp}
+//
+// Each side listens to the queue it RECEIVES from, so there is no echo.
+// Queues self-trim to the most recent KEEP_MESSAGES entries.
+//
+// Protocol (unchanged from the nostr version, tagged by `t`). Every
+// guest→host message carries an app-level `pid` (player id) and every
+// envelope carries the sender `from` so a peer ignores its own writes.
 //
 //   guest → host:  {t:'hello', pid, name}                     announce yourself
 //   guest → host:  {t:'cmd', pid, cmd:{kind:'move'|'pass'|'exchange'|'challenge'|'resign', ...}}
@@ -25,52 +36,30 @@
 //   both:          {t:'bye'}                                  leaving
 
 import {
-  SimplePool,
-  generateSecretKey,
-  getPublicKey,
-  finalizeEvent,
-  type Event,
-  type Filter,
-} from 'nostr-tools';
+  ref,
+  push,
+  set,
+  remove,
+  update,
+  onValue,
+  onDisconnect,
+  query,
+  limitToLast,
+  get,
+} from 'firebase/database';
+import { getDb } from './firebase';
 import type { Placement } from './engine';
 import { EasterEggTrigger, WireState, ChallengeVerdict } from './engine';
 
 const APP_ID = 'hdmamin/ipa-scrabble';
-const ROOM_TAG = 'r';
-const EVENT_KIND = 20000; // ephemeral event — relays don't store it
-
-// A broad slice of the relay pool that provably signaled between the
-// user's own machines under the previous (WebRTC) transport, plus a few
-// high-traffic relays. nostr-tools tolerates any that are down; the more
-// healthy relays, the higher the chance at least one routes both ways.
-const RELAYS = [
-  'wss://relay.ditto.pub',
-  'wss://nos.lol',
-  'wss://relay.primal.net',
-  'wss://relay.snort.social',
-  'wss://relay.nostr.net',
-  'wss://relay.notoshi.win',
-  'wss://nostr.data.haus',
-  'wss://bucket.coracle.social',
-  'wss://no.str.cr',
-  'wss://nostr-01.yakihonne.com',
-  'wss://nostr.chaima.info',
-  'wss://relay.minibolt.info',
-  'wss://relay.guggero.org',
-  'wss://yabu.me',
-  'wss://soloco.nl',
-  'wss://nostr.overmind.lol',
-];
 
 const HEARTBEAT_MS = 10_000;
-// Generous on purpose: browsers throttle timers in background tabs, so a
-// quiet opponent may simply be looking at another window. A genuine
-// departure is caught immediately by the 'bye' message; this timeout is
-// the last-resort net for vanished connections.
-const TIMEOUT_MS = 120_000;
-const MAX_SKEW_PAST_S = 3600; // ignore events older than this
-const SKEW_WARN_FUTURE_S = 120; // warn (but don't drop) if clock appears this far ahead
-const PUBLISH_RETRIES = 3;
+// A peer whose presence entry is older than this is considered gone.
+// Presence is refreshed by the 10s heartbeat, so this tolerates ~8 missed
+// beats before declaring a disconnection.
+const PRESENCE_TIMEOUT_MS = 90_000;
+// How many queue entries to keep before trimming older ones.
+const KEEP_MESSAGES = 200;
 
 export type GameCommand =
   | { kind: 'move'; placements: Placement[] }
@@ -96,8 +85,14 @@ export type AnyMessage =
   | { t: 'ping' }
   | { t: 'bye' };
 
+/** Envelope written to the database queue: sender session id + ciphertext. */
+type Envelope = { f: string; c: string };
+
 export interface PeerStats {
-  relayCount: number;
+  /** Firebase RTDB socket is open. */
+  connected: boolean;
+  /** Number of OTHER peers currently present in the room. */
+  peersOnline: number;
   sent: number;
   received: number;
   dropped: number;
@@ -107,9 +102,9 @@ export interface PeerStats {
 export interface PeerConnection {
   send: (msg: AnyMessage) => void;
   leave: () => Promise<void>;
-  /** How many relays currently have an open socket (diagnostics). */
-  getRelayCount: () => number;
-  /** Message counters for the waiting-screen diagnostics. */
+  /** Whether the Firebase socket is currently open (diagnostics). */
+  isConnected: () => boolean;
+  /** Message counters + presence for the waiting-screen diagnostics. */
   getStats: () => PeerStats;
 }
 
@@ -177,6 +172,11 @@ async function decryptMsg(key: CryptoKey, content: string): Promise<AnyMessage |
   }
 }
 
+function randomId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // ------------------------------------------------------------------ transport
 
 export function connectToRoom(
@@ -187,10 +187,9 @@ export function connectToRoom(
   onPeerFound?: () => void
 ): PeerConnection {
   const roomId = normalizeRoomId(inviteCode);
-  const secretKey = generateSecretKey();
-  const selfPubkey = getPublicKey(secretKey);
-
-  const pool = new SimplePool({ enablePing: true, enableReconnect: true });
+  const db = getDb();
+  const roomPath = `rooms/${roomId}`;
+  const selfId = randomId(); // this transport session (not the game pid)
 
   let keyPromise: Promise<CryptoKey> | null = null;
   const getKey = () => (keyPromise ??= deriveKey(inviteCode));
@@ -199,42 +198,27 @@ export function connectToRoom(
   let everReceived = false;
   let opponentGone = false;
   let lastRx = Date.now();
-  const seenIds = new Set<string>();
-  // Messages sent before the key is derived / relays are up
-  const outbox: AnyMessage[] = [];
+  let fbConnected = false;
+  // Opponent peer ids seen in the presence map, and their freshness
+  const peersSeen = new Map<string, number>(); // peerId → lastSeen ms
+  let lastKeyByChannel: Record<'g' | 'h', string | null> = { g: null, h: null };
   const stats = { sent: 0, received: 0, dropped: 0, decryptFailures: 0 };
-  let skewWarned = false;
 
-  const filter: Filter = {
-    kinds: [EVENT_KIND],
-    [`#${ROOM_TAG}`]: [roomId],
-    // Only live messages: relays that store ephemeral kinds must not flood
-    // a (re)joining client with stale events.
-    since: Math.floor(Date.now() / 1000) - 2,
-  };
+  const reportError = (err: Error) => onError?.(err);
 
-  const subHandler = (ev: Event) => {
-    if (closed || ev.pubkey === selfPubkey) return;
-    if (seenIds.has(ev.id)) return;
-    seenIds.add(ev.id);
-    if (seenIds.size > 5000) seenIds.clear();
+  // ------------------------------------------------- message queue listener
 
-    const now = Math.floor(Date.now() / 1000);
-    if (ev.created_at < now - MAX_SKEW_PAST_S) {
-      stats.dropped += 1;
-      return; // stale replay
+  // Each side listens to the queue it RECEIVES from; entries on the wire
+  // are {f: senderSessionId, c: base64 ciphertext}. Snapshot listeners
+  // replay the (trimmed) queue on every attach, so a push-ordered key
+  // watermark keeps us from re-processing old messages.
+  const processEntry = (entry: { f?: string; c?: string } | null, key: string | null, ch: 'g' | 'h') => {
+    if (closed || !entry || typeof entry.c !== 'string') return;
+    if (typeof entry.f !== 'string' || entry.f === selfId) return;
+    if (key !== null) {
+      if (lastKeyByChannel[ch] !== null && key <= lastKeyByChannel[ch]!) return;
+      lastKeyByChannel[ch] = key;
     }
-    // Clock skew used to silently DROP every message from a machine whose
-    // clock ran ahead — producing one-way silence. Now we process it and
-    // just warn once, so a skewed clock degrades gracefully instead of
-    // breaking the game.
-    if (ev.created_at > now + SKEW_WARN_FUTURE_S && !skewWarned) {
-      skewWarned = true;
-      console.warn(
-        `[nostr] opponent's clock appears ~${ev.created_at - now}s ahead — processing anyway`
-      );
-    }
-
     lastRx = Date.now();
     opponentGone = false; // any traffic means they're back
     stats.received += 1;
@@ -242,15 +226,14 @@ export function connectToRoom(
       everReceived = true;
       onPeerFound?.();
     }
-
     getKey()
-      .then((key) => decryptMsg(key, ev.content))
+      .then((cryptoKey) => decryptMsg(cryptoKey, entry.c!))
       .then((msg) => {
         if (!msg) {
           stats.decryptFailures += 1;
           if (stats.decryptFailures <= 3) {
             console.error(
-              `[nostr] undecryptable message received (${stats.decryptFailures} total) — key mismatch?`
+              `[firebase] undecryptable message received (${stats.decryptFailures} total) — key mismatch?`
             );
           }
           return;
@@ -260,131 +243,146 @@ export function connectToRoom(
       .catch(() => {});
   };
 
-  let sub = pool.subscribeMany(RELAYS, filter, { onevent: subHandler });
-
-  const publishOnce = async (msg: AnyMessage) => {
-    const key = await getKey();
-    const content = await encryptMsg(key, msg);
-    const event = finalizeEvent(
-      {
-        kind: EVENT_KIND,
-        content,
-        tags: [[ROOM_TAG, roomId]],
-        created_at: Math.floor(Date.now() / 1000),
+  const listenChannel = (ch: 'g' | 'h') => {
+    const qRef = query(ref(db, `${roomPath}/m/${ch}`), limitToLast(KEEP_MESSAGES));
+    return onValue(
+      qRef,
+      (snap) => {
+        snap.forEach((child) => {
+          processEntry(child.val() as { f?: string; c?: string } | null, child.key, ch);
+        });
       },
-      secretKey
+      (err) => reportError(err instanceof Error ? err : new Error(String(err)))
     );
-    // publish returns one promise per relay; success = at least one accepted
-    const results = await Promise.allSettled(pool.publish(RELAYS, event, { maxWait: 8000 }));
-    if (!results.some((r) => r.status === 'fulfilled')) {
-      throw new Error('no relay accepted the publish');
-    }
-    countSent();
   };
 
-  const drainOutbox = async () => {
-    while (outbox.length > 0 && !closed) {
-      const msg = outbox.shift()!;
-      let ok = false;
-      for (let attempt = 0; attempt < PUBLISH_RETRIES && !ok; attempt++) {
-        try {
-          await publishOnce(msg);
-          ok = true;
-        } catch (err) {
-          if (attempt === PUBLISH_RETRIES - 1) {
-            console.error('[nostr] publish failed', err);
-            onError?.(
-              err instanceof Error ? err : new Error(String(err))
-            );
-          } else {
-            await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
-          }
-        }
+  const unsubGuestQueue = listenChannel('g');
+  const unsubHostQueue = listenChannel('h');
+
+  // ------------------------------------------------------------- presence
+
+  // Announce ourselves; the server removes our entry if we drop offline.
+  const myPresenceRef = ref(db, `${roomPath}/p/${selfId}`);
+  set(myPresenceRef, { name: '', t: Date.now() }).catch((err) => reportError(err));
+  onDisconnect(myPresenceRef)
+    .remove()
+    .catch(() => {});
+
+  const presenceRef = ref(db, `${roomPath}/p`);
+  const unsubPresence = onValue(presenceRef, (snap) => {
+    const now = Date.now();
+    let others = 0;
+    let newestOpponent: string | null = null;
+    let newestOpponentSeen = 0;
+    snap.forEach((child) => {
+      if (child.key === selfId) return;
+      const v = child.val() as { t?: number } | null;
+      const seen = typeof v?.t === 'number' ? v.t : 0;
+      peersSeen.set(child.key!, Math.max(seen, now - 1));
+      others += 1;
+      if (seen >= newestOpponentSeen) {
+        newestOpponentSeen = seen;
+        newestOpponent = child.key!;
       }
+    });
+    if (newestOpponent !== null && !everReceived) {
+      // Seeing them in presence before any decrypted message still counts
+      // as "peer found" for the waiting UI.
+      everReceived = true;
+      onPeerFound?.();
     }
-  };
+  });
+
+  // ---------------------------------------------- connection + heartbeat
+
+  const connRef = ref(db, '.info/connected');
+  const unsubConn = onValue(connRef, (snap) => {
+    fbConnected = snap.val() === true;
+    if (fbConnected && !closed) {
+      // Re-assert presence + re-arm the disconnect handler on every
+      // (re)connect, since both die with the socket.
+      set(myPresenceRef, { name: '', t: Date.now() }).catch(() => {});
+      onDisconnect(myPresenceRef)
+        .remove()
+        .catch(() => {});
+    }
+  });
 
   const send = (msg: AnyMessage) => {
     if (closed) return;
-    outbox.push(msg);
-    drainOutbox().catch(() => {});
+    getKey()
+      .then(async (key) => {
+        const ciphertext = await encryptMsg(key, msg);
+        // Guests write to m/g (host reads); hosts write to m/h (guest reads).
+        // We don't know our role here, so derive it from the message type:
+        // guest messages are hello/cmd; everything else is host → guest.
+        // Guest-originated messages go to the host's queue (m/g); anything
+        // else is host → guest (m/h). ping/bye are sent by both sides and
+        // land in m/h — the guest listens there, the host ignores m/h.
+        const ch = msg.t === 'hello' || msg.t === 'cmd' ? 'g' : 'h';
+        const newRef = push(ref(db, `${roomPath}/m/${ch}`));
+        await set(newRef, { f: selfId, c: ciphertext });
+        stats.sent += 1;
+        // Opportunistic trim: keep the queue small (fire-and-forget).
+        trimQueue(ch).catch(() => {});
+      })
+      .catch((err) => {
+        console.error('[firebase] send failed', err);
+        reportError(err instanceof Error ? err : new Error(String(err)));
+      });
   };
 
-  const countSent = () => {
-    stats.sent += 1;
-  };
-
-  // Self-heal: if the subscription silently dies (relay WS drop, proxy
-  // hiccup), silence is the only symptom. After 45s of quiet, tear it down
-  // and rebuild — this also re-establishes connections to any relay that
-  // fell out of the pool.
-  let lastResub = Date.now();
-  const resubscribe = () => {
-    if (closed) return;
-    try {
-      sub.close();
-    } catch {
-      /* already dead */
-    }
-    sub = pool.subscribeMany(RELAYS, { ...filter, since: Math.floor(Date.now() / 1000) - 2 }, {
-      onevent: subHandler,
+  const trimQueue = async (ch: 'g' | 'h') => {
+    const qRef = query(ref(db, `${roomPath}/m/${ch}`), limitToLast(KEEP_MESSAGES + 50));
+    const snap = await get(qRef);
+    if (snap.size <= KEEP_MESSAGES) return;
+    const updates: Record<string, null> = {};
+    let n = 0;
+    snap.forEach((child) => {
+      if (n < snap.size - KEEP_MESSAGES) updates[`m/${ch}/${child.key}`] = null;
+      n += 1;
     });
-    lastResub = Date.now();
-    console.warn('[nostr] quiet for 45s — resubscribed');
+    if (Object.keys(updates).length > 0) {
+      await update(ref(db, roomPath), updates);
+    }
   };
 
-  // Heartbeat: keeps presence alive and detects a vanished opponent.
-  // Note: we deliberately do NOT stop pinging after declaring someone
-  // gone — if they come back (or were merely background-throttled),
-  // pings resume and the page recovers via the ping handler.
   const heartbeat = setInterval(() => {
     if (closed) return;
+    if (fbConnected) {
+      // Refresh presence so the opponent's staleness clock resets.
+      set(myPresenceRef, { name: '', t: Date.now() }).catch(() => {});
+    }
     send({ t: 'ping' });
     const quiet = Date.now() - lastRx;
-    // Self-heal a possibly-dead subscription — INCLUDING before the first
-    // message ever arrives (a host waiting for a guest must also recover).
-    if (!opponentGone && quiet > 45_000 && Date.now() - lastResub > 60_000) {
-      resubscribe();
-    }
-    // Only declare the opponent gone once we've actually met them; a host
-    // simply waiting for a guest to join is normal, not a disconnection.
-    if (everReceived && !opponentGone && quiet > TIMEOUT_MS) {
+    // Last-resort net for a vanished opponent: no traffic AND their
+    // presence entry is stale. A host merely waiting for a guest is normal.
+    if (everReceived && !opponentGone && quiet > PRESENCE_TIMEOUT_MS) {
       opponentGone = true;
       onOpponentLeft();
     }
   }, HEARTBEAT_MS);
 
   // Coming back to the tab: prove presence immediately so the other side's
-  // timeout clock resets
+  // staleness clock resets.
   const onVisibility = () => {
     if (document.visibilityState === 'visible' && !closed) {
       lastRx = Date.now();
-      send({ t: 'ping' });
+      if (fbConnected) {
+        set(myPresenceRef, { name: '', t: Date.now() }).catch(() => {});
+        send({ t: 'ping' });
+      }
     }
   };
   document.addEventListener('visibilitychange', onVisibility);
 
-  const leave = async () => {
-    if (closed) return;
-    closed = true;
-    clearInterval(heartbeat);
-    try {
-      send({ t: 'bye' });
-      // Give the bye a moment to flush before tearing down
-      await new Promise((r) => setTimeout(r, 300));
-    } catch {
-      /* best effort */
-    }
-    sub.close();
-    pool.close(RELAYS);
-  };
-
-  // Tell the opponent when the tab closes/refreshes
+  // Tell the opponent when the tab closes/refreshes. The RTDB socket may
+  // still be open during beforeunload, so try the write; onDisconnect is
+  // the reliable backstop either way.
   const onUnload = () => {
     if (!closed) {
       try {
-        // fire-and-forget; beforeunload can't await
-        send({ t: 'bye' });
+        remove(myPresenceRef).catch(() => {});
       } catch {
         /* ignore */
       }
@@ -392,27 +390,61 @@ export function connectToRoom(
   };
   window.addEventListener('beforeunload', onUnload);
 
-  const origLeave = leave;
-  const wrappedLeave = async () => {
-    window.removeEventListener('beforeunload', onUnload);
+  const leave = async () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    try {
+      // Best-effort bye so an online opponent learns immediately.
+      await Promise.race([
+        (async () => {
+          const key = await getKey();
+          const msg: AnyMessage = { t: 'bye' };
+          const ciphertext = await encryptMsg(key, msg);
+          // A 'bye' can be sent by either role; send it on BOTH queues so
+          // whoever is listening gets it. (Host sends its bye on m/h; the
+          // guest listens there. A guest leaving sends on m/g as well.)
+          for (const ch of ['g', 'h'] as const) {
+            const newRef = push(ref(db, `${roomPath}/m/${ch}`));
+            await set(newRef, { f: selfId, c: ciphertext });
+          }
+        })(),
+        new Promise((r) => setTimeout(r, 500)),
+      ]);
+    } catch {
+      /* best effort */
+    }
+    unsubGuestQueue();
+    unsubHostQueue();
+    unsubPresence();
+    unsubConn();
     document.removeEventListener('visibilitychange', onVisibility);
-    await origLeave();
+    window.removeEventListener('beforeunload', onUnload);
+    await remove(myPresenceRef).catch(() => {});
   };
 
-  // Warm up the key derivation + relay connections in the background
-  getKey().catch((err) => onError?.(err instanceof Error ? err : new Error(String(err))));
+  // Warm up the key derivation in the background so the first send is fast
+  getKey().catch((err) => reportError(err instanceof Error ? err : new Error(String(err))));
 
   return {
     send,
-    leave: wrappedLeave,
-    getRelayCount: () =>
-      [...pool.listConnectionStatus().values()].filter(Boolean).length,
-    getStats: () => ({
-      relayCount: [...pool.listConnectionStatus().values()].filter(Boolean).length,
-      sent: stats.sent,
-      received: stats.received,
-      dropped: stats.dropped,
-      decryptFailures: stats.decryptFailures,
-    }),
+    leave,
+    isConnected: () => fbConnected,
+    getStats: () => {
+      // Peer count = presence entries not ours that were seen recently.
+      const now = Date.now();
+      let peersOnline = 0;
+      peersSeen.forEach((seen, id) => {
+        if (id !== selfId && now - seen < PRESENCE_TIMEOUT_MS) peersOnline += 1;
+      });
+      return {
+        connected: fbConnected,
+        peersOnline,
+        sent: stats.sent,
+        received: stats.received,
+        dropped: stats.dropped,
+        decryptFailures: stats.decryptFailures,
+      };
+    },
   };
 }

@@ -1,0 +1,24 @@
+{
+  "rules": {
+    "rooms": {
+      "$roomId": {
+        ".read": true,
+        ".write": true,
+        "m": {
+          "$channel": {
+            "$msgId": {
+              ".read": true,
+              ".write": "newData.hasChildren(['f', 'c']) && newData.child('c').isString() && newData.child('c').val().length < 10000"
+            }
+          }
+        },
+        "p": {
+          "$peerId": {
+            ".read": true,
+            ".write": "newData.hasChild('t')"
+          }
+        }
+      }
+    }
+  }
+}

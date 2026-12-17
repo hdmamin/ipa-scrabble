@@ -1,11 +1,11 @@
 // End-to-end smoke test — run with: npx tsx scripts/test-e2e.mts
 //
 // Serves the static export (out/), opens two headless browsers, hosts a game
-// in one and joins from the other over the real Trystero relays, then plays
+// in one and joins from the other over the real Firebase RTDB, then plays
 // a move and verifies both sides see it.
 //
 // Requires: `npm run build` first (out/ must exist), and network access to
-// the public nostr relays.
+// Firebase.
 
 import { chromium } from 'playwright';
 import http from 'http';
@@ -89,7 +89,7 @@ async function main() {
     const code = await hostPage.locator('.font-mono.font-semibold').first().textContent();
     check('host sees invite code', !!code && code!.length > 5, code);
 
-    console.log('joining (this uses the real nostr relays)...');
+    console.log('joining (this uses the real Firebase RTDB)...');
     await guestPage.fill('#playerName', 'Guestie');
     await guestPage.fill('#inviteCode', code!.trim());
     await guestPage.click('button:has-text("Join Game")');
