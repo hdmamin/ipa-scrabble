@@ -514,6 +514,10 @@ export interface ChallengeVerdict {
   /** True if the move was retracted (invalid challenged move). */
   retracted?: boolean;
   words: { word: string; englishWords: string[] }[];
+  /** IPA strings that had no dictionary match (diagnostics for retraction). */
+  failed?: string[];
+  /** True if the dictionary was unavailable, so validation couldn't run. */
+  dictUnavailable?: boolean;
   error?: string;
 }
 
@@ -553,6 +557,7 @@ export async function challengeMove(
 
   // Re-verify each word from the tiles currently on the board
   const words: { word: string; englishWords: string[] }[] = [];
+  const failed: string[] = [];
   let allOnBoard = true;
   for (const { row, col } of lastMove.tiles) {
     if (!state.board[row]?.[col]?.tile) allOnBoard = false;
@@ -561,7 +566,10 @@ export async function challengeMove(
     // Rebuild the word string from the live board where possible
     const englishWords = await validateIPAWord(ipa);
     words.push({ word: ipa, englishWords });
-    if (englishWords.length === 0) allOnBoard = false;
+    if (englishWords.length === 0) {
+      allOnBoard = false;
+      failed.push(ipa);
+    }
   }
 
   if (!allOnBoard) {
@@ -579,7 +587,7 @@ export async function challengeMove(
     // The mover loses their turn: hand it to the challenger
     state.turnIndex = challengerIndex;
 
-    return { valid: false, retracted: true, words };
+    return { valid: false, retracted: true, words, failed };
   }
 
   // Move stands: challenger sits out their next turn

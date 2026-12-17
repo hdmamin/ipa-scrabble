@@ -339,7 +339,7 @@ export default function IPA_ScrabbleGame() {
 
   const showChallengeVerdict = useCallback((verdict: ChallengeVerdict) => {
     const list = verdict.words
-      .map((w) => `"${w.word}"${w.englishWords.length ? ` (${w.englishWords[0]})` : ''}`)
+      .map((w) => (w.englishWords.length ? `"${w.word}" (${w.englishWords[0]})` : `"${w.word}"`))
       .join(', ');
     if (verdict.valid) {
       toast.warning(
@@ -347,7 +347,19 @@ export default function IPA_ScrabbleGame() {
         { duration: 8000 }
       );
     } else if (verdict.retracted) {
-      toast.error(`Challenge successful! Move retracted: ${list || 'invalid word'}`);
+      // Name the EXACT strings that had no dictionary match, so a false
+      // retraction is diagnosable at a glance instead of "invalid word".
+      const failed = verdict.failed?.length
+        ? ` — no dictionary match for: ${verdict.failed.map((f) => JSON.stringify(f)).join(', ')}`
+        : '';
+      toast.error(
+        `Challenge successful! Move retracted: ${list || 'invalid word'}${failed}`,
+        { duration: 12000 }
+      );
+      console.error('[challenge] retracted move:', {
+        words: verdict.words,
+        failed: verdict.failed,
+      });
     }
   }, []);
 
