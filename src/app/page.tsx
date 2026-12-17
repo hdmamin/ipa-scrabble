@@ -244,6 +244,10 @@ export default function IPA_ScrabbleGame() {
   peerConnectedRef.current = peerConnected;
 
   const myNetId = myIdRef.current;
+  // handleMessage is a stable callback; it reads the dict status through this
+  // ref so the challenge gate always sees the current value.
+  const dictStatusRef = useRef<DictionaryStatus>('idle');
+  dictStatusRef.current = dictStatus;
   const currentUser = gameState.players.find((p) => p.id === myNetId);
   const isMyTurn =
     gameState.gameStarted &&
@@ -434,6 +438,17 @@ export default function IPA_ScrabbleGame() {
           } else if (cmd.kind === 'exchange') {
             outcome = exchangeTiles(room, msg.pid, cmd.tileIds);
           } else if (cmd.kind === 'challenge') {
+            // The HOST does the dictionary validation — gate on the HOST's
+            // dictionary too. (Previously only the guest's was checked; a
+            // challenge arriving while the host's dict was still loading
+            // validated as "no matches" and wrongly retracted a good move.)
+            if (dictStatusRef.current !== 'ready') {
+              connRef.current?.send({
+                t: 'reject',
+                reason: 'The dictionary is still loading on the host — wait a few seconds and challenge again.',
+              });
+              return;
+            }
             let verdict;
             try {
               verdict = await challengeMove(room, msg.pid);
@@ -829,11 +844,29 @@ export default function IPA_ScrabbleGame() {
       </AnimatePresence>
 
       {/* Header */}
-      <header className="bg-white border-b shadow-sm">
+      <header className="bg-background/80 backdrop-blur border-b sticky top-0 z-10">
         <div className="container mx-auto px-4 py-3 flex justify-between items-center">
-          <h1 className="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            IPA Scrabble
-          </h1>
+          <button
+            onClick={() => {
+              if (
+                gamePhase === 'playing' &&
+                !gameState.gameOver &&
+                !window.confirm('Leave this game and return to the lobby? The game will be lost for both players.')
+              ) {
+                return;
+              }
+              backToLobby();
+            }}
+            className="flex items-center gap-2 group"
+            title="Back to lobby"
+          >
+            <span className="w-7 h-7 rounded-md bg-amber-400 border border-amber-600 shadow-sm flex items-center justify-center text-amber-950 font-bold text-sm group-hover:scale-105 transition-transform">
+              ɪ
+            </span>
+            <span className="text-lg font-semibold tracking-tight">
+              IPA Scrabble
+            </span>
+          </button>
           <div className="flex items-center gap-2">
             {dictStatus === 'loading' && (
               <Badge variant="outline" className="text-xs text-muted-foreground">
@@ -1039,6 +1072,7 @@ export default function IPA_ScrabbleGame() {
                   selectedTile={selectedTile}
                   onTileSelect={isMyTurn ? handleTileSelect : undefined}
                   isCurrentPlayerTurn={isMyTurn}
+                  playedTileIds={pending.map((p) => p.tileId)}
                 />
 
                 {selectedTile && (
