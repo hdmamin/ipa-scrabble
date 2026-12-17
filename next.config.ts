@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
   },
 
   reactStrictMode: false,
+
+  // Dev server only: allow LAN-IP access during development (the warning is
+  // irrelevant for the static export that actually ships).
+  allowedDevOrigins: ["10.0.0.176", "localhost:3000"],
 };
 
 export default nextConfig;
