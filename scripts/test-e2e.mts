@@ -167,6 +167,60 @@ async function main() {
       (await guestPage.locator('text=/Your Tiles|wins|tie/i').count()) > 0;
     check('guest still in a coherent game state', guestStillInGame);
 
+    // --- challenge round-trip (regression: stuck submitting flag) ---
+    // The host plays two adjacent tiles through the center. There is no
+    // dictionary gate at play time (classic rule), so the move COMMITS
+    // regardless of whether the random tiles form a word — and the guest
+    // can then challenge it.
+    console.log('challenge round-trip...');
+    const hostRack2 = hostPage.locator('div.bg-gradient-to-br.from-amber-50 button');
+    await hostRack2.nth(0).click();
+    await boardButtons.nth(7 * 15 + 7).click();
+    await hostRack2.nth(1).click();
+    await boardButtons.nth(7 * 15 + 8).click();
+    await hostPage.click('button:has-text("Play Move")');
+
+    // The guest should see the move land and get the Challenge button
+    // (their turn, opponent moved last).
+    await guestPage.waitForSelector('button:has-text("Challenge Last Move")', { timeout: 20000 });
+    check('guest can challenge the host move', true);
+    await guestPage.click('button:has-text("Challenge Last Move")');
+
+    // Wait for the verdict toast on the guest side.
+    await guestPage.waitForFunction(
+      (prevCount) => document.querySelectorAll('[data-sonner-toast]').length > prevCount,
+      await guestPage.locator('[data-sonner-toast]').count(),
+      { timeout: 20000 }
+    );
+    const verdictText =
+      (await guestPage.locator('[data-sonner-toast]').last().textContent()) ?? '';
+    console.log(`    (verdict: "${verdictText.trim()}")`);
+
+    if (verdictText.includes('Challenge successful')) {
+      // Retraction hands the turn to the challenger (the guest). THE bug:
+      // the guest's submitting flag used to stick, leaving Play Move
+      // disabled forever. Prove the guest can actually submit now.
+      const guestRack = guestPage.locator('div.bg-gradient-to-br.from-amber-50 button');
+      await guestRack.first().click();
+      await guestPage.waitForSelector('text=Selected Tile');
+      const guestBoardButtons = guestPage.locator('div[style*="grid-template-columns"] > button');
+      await guestBoardButtons.nth(8 * 15 + 7).click(); // adjacent to the (retracted?) center
+      const playBtn = guestPage.locator('button:has-text("Play Move")');
+      await playBtn.waitFor({ timeout: 5000 });
+      check('guest Play Move button is enabled after challenge', await playBtn.isEnabled());
+      await playBtn.click();
+      await guestPage.waitForFunction(
+        (prevCount) => document.querySelectorAll('[data-sonner-toast]').length > prevCount,
+        await guestPage.locator('[data-sonner-toast]').count(),
+        { timeout: 15000 }
+      );
+      check('guest move submitted after challenge (feedback received)', true);
+    } else {
+      // Vanishingly unlikely with random tiles (the 2-tile string would
+      // have to be a dictionary word) — don't fail the suite over it.
+      console.log('    (challenge failed — move stood; skipping post-challenge submit check)');
+    }
+
     // --- resume: guest refreshes, auto-rejoins, host re-seats them ---
     console.log('guest refresh + auto-rejoin...');
     await guestPage.reload();
