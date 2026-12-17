@@ -509,6 +509,10 @@ export default function IPA_ScrabbleGame() {
         setPeerConnected(true);
         setPeerFound(true);
         setOpponentLeft(false);
+        // The host's reply resolves whatever command we sent (move, pass,
+        // exchange, challenge) — clear the in-flight flag or the Play Move
+        // button stays disabled for the rest of the game.
+        setSubmitting(false);
         setGameState(fromWire(msg.state));
         if (msg.state.over) {
           sessionStorage.removeItem(SESSION_KEY);
@@ -518,6 +522,7 @@ export default function IPA_ScrabbleGame() {
         setSubmitting(false);
         toast.error(msg.reason);
       } else if (msg.t === 'verdict') {
+        setSubmitting(false);
         showChallengeVerdict(msg.verdict);
       } else if (msg.t === 'egg') {
         setEasterEgg(msg.egg);

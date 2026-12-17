@@ -584,8 +584,11 @@ export async function challengeMove(
     state.history.pop();
     state.consecutivePasses = 0;
 
-    // The mover loses their turn: hand it to the challenger
+    // The mover loses their turn: hand it to the challenger. Clear any
+    // pending skip they were serving (from an earlier failed challenge) so
+    // it isn't wrongly consumed on a future advanceTurn.
     state.turnIndex = challengerIndex;
+    state.skips = state.skips.filter((id) => id !== challengerId);
 
     return { valid: false, retracted: true, words, failed };
   }
