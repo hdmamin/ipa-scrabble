@@ -439,6 +439,11 @@ export default function IPA_ScrabbleGame() {
               connRef.current?.send({ t: 'reject', reason: verdict.error });
               return;
             }
+            // A challenge can retract the move and change whose turn it is,
+            // so refresh the HOST's own view too — previously only the
+            // broadcast went out and the host's board kept the retracted word
+            // while the guest's cleared (desync).
+            setGameState(fromWire(toWire(room)));
             connRef.current?.send({ t: 'verdict', verdict });
             broadcastState();
             return;
@@ -557,6 +562,12 @@ export default function IPA_ScrabbleGame() {
       }
 
       if (!selectedTile) return;
+      // The selected tile may already be placed elsewhere in this attempt
+      // (rack tiles are physical objects — each plays at most once per move)
+      if (pending.some((p) => p.tileId === selectedTile.id)) {
+        toast.error('That tile is already on the board — click it to lift it back off');
+        return;
+      }
       if (gameState.board[row][col].tile) {
         toast.error('That cell is already occupied');
         return;
@@ -644,8 +655,20 @@ export default function IPA_ScrabbleGame() {
   }, [sendCommand]);
 
   const handleChallenge = useCallback(() => {
+    // Challenges re-check words against the dictionary. If it's still
+    // downloading (~8 MB), validation would fail for EVERY word and a valid
+    // move would be wrongly retracted — so refuse until it's ready.
+    if (dictStatus !== 'ready') {
+      toast.error(
+        dictStatus === 'error'
+          ? 'Dictionary failed to load — challenges are disabled this session. Refresh to retry.'
+          : 'Dictionary is still downloading — wait for it to finish before challenging.',
+        { duration: 8000 }
+      );
+      return;
+    }
     sendCommand({ kind: 'challenge' });
-  }, [sendCommand]);
+  }, [sendCommand, dictStatus]);
 
   const handleResign = useCallback(() => {
     if (!window.confirm('Resign this game? Your opponent will win.')) return;

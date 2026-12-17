@@ -345,12 +345,19 @@ export async function playMove(
 
   const player = state.players[playerIndex];
 
-  // Every placed tile must be in the rack
+  // Every placed tile must be in the rack, and each physical tile may be
+  // used at most once per move (the UI used to allow placing the same tile
+  // repeatedly; the engine must enforce it regardless).
   const rackById = new Map(player.tiles.map((t) => [t.id, t]));
+  const usedTileIds = new Set<string>();
   const placedTiles: { row: number; col: number; tile: IPATile }[] = [];
   for (const p of placements) {
     const tile = rackById.get(p.tileId);
     if (!tile) return { ok: false, error: 'That tile is not in your rack' };
+    if (usedTileIds.has(p.tileId)) {
+      return { ok: false, error: 'Each tile can only be played once per move' };
+    }
+    usedTileIds.add(p.tileId);
     placedTiles.push({ row: p.row, col: p.col, tile });
   }
 
