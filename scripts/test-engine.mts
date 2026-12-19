@@ -231,18 +231,17 @@ async function main() {
 
     v = await challengeMove(s, 'guest-1');
     check('valid move survives challenge', v.valid === true, v);
-    check('challenger flagged to skip next turn', s.skips.includes('guest-1'));
+    // Standard Scrabble: the challenger loses their turn. The turn was on the
+    // guest (the host just played), so a failed challenge hands it back to the
+    // player who played — the guest does not get to move.
+    check('failed challenge returns the turn to the player who played', s.turnIndex === 0, s.turnIndex);
 
     v = await challengeMove(s, 'guest-1');
     check('second challenge on same move rejected', !!v.error, v.error);
 
-    // Guest passes while carrying the skip → turn should bounce back to host
-    passTurn(s, 'guest-1');
-    check('skip penalty: guest sits out, turn returns to host', s.turnIndex === 0, s.turnIndex);
-    // The flag is consumed when the turn next lands on the guest:
-    passTurn(s, 'host-1');
-    check('skip consumed when turn reaches guest', s.skips.length === 0 && s.turnIndex === 0,
-      { skips: s.skips, turn: s.turnIndex });
+    // The guest cannot play on the turn it just lost — it's the host's turn.
+    const r = await playMove(s, 'guest-1', [{ row: 7, col: 4, tileId: s.players[1].tiles[0].id }]);
+    check('challenger cannot move after failing a challenge', !r.ok && /turn/.test(r.error ?? ''), r.error);
   }
 
   console.log('challenge retraction of a bogus move');

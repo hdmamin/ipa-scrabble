@@ -43,21 +43,13 @@ export interface RoomState {
   winner: Player | null;
   history: MoveRecord[];
   consecutivePasses: number;
-  /** Players who must sit out their next turn (failed-challenge penalty). */
-  skips: string[];
   /** Index of the last move that was challenged (one challenge per move). */
   lastChallengedMove: number;
 }
 
-/** Advance to the next player, honoring skip penalties. */
+/** Advance to the next player. */
 function advanceTurn(state: RoomState) {
-  const n = state.players.length;
-  for (let i = 0; i < n; i++) {
-    state.turnIndex = (state.turnIndex + 1) % n;
-    const player = state.players[state.turnIndex];
-    if (!state.skips.includes(player.id)) break;
-    state.skips = state.skips.filter((id) => id !== player.id);
-  }
+  state.turnIndex = (state.turnIndex + 1) % state.players.length;
 }
 
 export interface Placement {
@@ -99,7 +91,6 @@ export function createRoomState(hostId: string, hostName: string): RoomState {
     winner: null,
     history: [],
     consecutivePasses: 0,
-    skips: [],
     lastChallengedMove: -1,
   };
 }
@@ -584,17 +575,20 @@ export async function challengeMove(
     state.history.pop();
     state.consecutivePasses = 0;
 
-    // The mover loses their turn: hand it to the challenger. Clear any
-    // pending skip they were serving (from an earlier failed challenge) so
-    // it isn't wrongly consumed on a future advanceTurn.
+    // The mover loses their turn: hand it to the challenger.
     state.turnIndex = challengerIndex;
-    state.skips = state.skips.filter((id) => id !== challengerId);
 
     return { valid: false, retracted: true, words, failed };
   }
 
-  // Move stands: challenger sits out their next turn
-  state.skips.push(challengerId);
+  // Move stands. Standard Scrabble: "if all challenged words are
+  // acceptable, the challenger loses their turn." The turn is currently on
+  // the challenger (the mover just played and the turn passed to them), so
+  // advance it: the player who played the word goes again and the challenger
+  // does NOT get to move. (Previously this flagged a "skip" for later while
+  // leaving the turn on the challenger, letting them move once and then
+  // awkwardly stealing a turn — not how Scrabble works.)
+  advanceTurn(state);
   return { valid: true, words };
 }
 
