@@ -79,20 +79,22 @@ async function main() {
     await hostPage.waitForSelector('text=IPA Scrabble');
     check('lobby renders', true);
 
-    // Wait for dictionary to be ready on both sides (badge disappears)
-    await hostPage.waitForSelector('text=No accounts, no installs', { timeout: 10000 });
+    // Wait for the lobby to be interactive
+    await hostPage.waitForSelector('button:has-text("Host a Game")', { timeout: 10000 });
 
     console.log('hosting...');
-    await hostPage.fill('#playerName', 'Hostling');
     await hostPage.click('button:has-text("Host a Game")');
+    await hostPage.fill('[role="dialog"] #hostName', 'Hostling');
+    await hostPage.click('[role="dialog"] button:has-text("Start Game")');
     await hostPage.waitForSelector('text=Waiting for player 2', { timeout: 10000 });
     const code = await hostPage.locator('.font-mono.font-semibold').first().textContent();
     check('host sees invite code', !!code && code!.length > 5, code);
 
     console.log('joining (this uses the real Firebase RTDB)...');
-    await guestPage.fill('#playerName', 'Guestie');
-    await guestPage.fill('#inviteCode', code!.trim());
-    await guestPage.click('button:has-text("Join Game")');
+    await guestPage.click('button:has-text("Join a Game")');
+    await guestPage.fill('[role="dialog"] #joinName', 'Guestie');
+    await guestPage.fill('[role="dialog"] #joinCode', code!.trim());
+    await guestPage.click('[role="dialog"] button:has-text("Join Game")');
 
     // Guest should transition into the game once the host welcomes them
     try {

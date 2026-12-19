@@ -8,6 +8,8 @@ import GameStatsPanel from '@/components/game-stats-panel';
 import EasterEggDisplay from '@/components/easter-egg-display';
 import HowToPlay from '@/components/how-to-play';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import Modal from '@/components/ui/modal';
+import Wug from '@/components/wug';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -84,6 +86,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictS
   const [playerName, setPlayerName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [randomFact, setRandomFact] = useState('');
+  const [modal, setModal] = useState<'host' | 'join' | null>(null);
 
   // Pick a random linguistics fact client-side only (avoids hydration mismatch)
   useEffect(() => {
@@ -97,15 +100,16 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictS
     if (code) setInviteCode(code);
   }, []);
 
-  const handleHost = () => {
+  const startHost = () => {
     if (!playerName.trim()) {
       toast.error('Please enter your name');
       return;
     }
+    setModal(null);
     onHostGame(playerName.trim());
   };
 
-  const handleJoin = () => {
+  const startJoin = () => {
     if (!playerName.trim()) {
       toast.error('Please enter your name');
       return;
@@ -114,89 +118,121 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictS
       toast.error('Please enter an invite code');
       return;
     }
+    setModal(null);
     onJoinGame(inviteCode.trim(), playerName.trim());
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-4">
+    <div className="min-h-screen flex items-center justify-center p-4">
       <Toaster />
-      <Card className="w-full max-w-md shadow-xl">
-        <CardHeader className="text-center">
-          <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            IPA Scrabble
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Play Scrabble with International Phonetic Alphabet!
-          </p>
-          {dictStatus === 'error' && (
-            <Badge variant="destructive" className="mx-auto w-fit">
-              Dictionary failed to load
-            </Badge>
-          )}
-        </CardHeader>
-        <CardContent className="space-y-6">
+      <div className="relative w-full max-w-md">
+        {/* a strip of tape holding the page down */}
+        <div className="tape absolute -top-3 left-1/2 -translate-x-1/2 w-24 h-7 rounded-[2px] z-10" />
+        <Card className="w-full shadow-xl border-2 border-foreground/10 rounded-lg">
+          <CardHeader className="text-center pb-2">
+            <div className="flex justify-center mb-1">
+              <Wug className="w-20 h-20" />
+            </div>
+            <CardTitle className="font-hand text-5xl font-bold text-foreground leading-none">
+              IPA Scrabble
+            </CardTitle>
+            <p className="font-note text-base text-muted-foreground mt-2">
+              a field guide to phonetic wordplay
+            </p>
+            {dictStatus === 'error' && (
+              <Badge variant="destructive" className="mx-auto w-fit mt-2">
+                Dictionary failed to load
+              </Badge>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <Button onClick={() => setModal('host')} size="lg" className="font-note text-lg">
+                <Play className="w-4 h-4 mr-2" />
+                Host a Game
+              </Button>
+              <Button
+                onClick={() => setModal('join')}
+                variant="outline"
+                size="lg"
+                className="font-note text-lg"
+              >
+                <UserPlus className="w-4 h-4 mr-2" />
+                Join a Game
+              </Button>
+            </div>
+
+            {/* Fun fact, pinned up like a sticky note */}
+            <div className="sticky-note sticky-yellow font-note text-sm">
+              <strong>Field note:</strong> {randomFact}
+            </div>
+
+            <button
+              onClick={onShowHelp}
+              className="w-full font-note text-sm text-primary hover:underline flex items-center justify-center gap-1"
+            >
+              <HelpCircle className="w-4 h-4" />
+              New here? How to play
+            </button>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Host: just a name, then we generate the invite code */}
+      <Modal open={modal === 'host'} onClose={() => setModal(null)} title="Host a Game">
+        <div className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="playerName">Your Name</Label>
+            <Label htmlFor="hostName" className="font-note text-base">Your name</Label>
             <Input
-              id="playerName"
-              placeholder="Enter your name..."
+              id="hostName"
+              placeholder="e.g., Professor Oak"
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={20}
+              autoFocus
+              onKeyDown={(e) => e.key === 'Enter' && startHost()}
             />
           </div>
-
-          <div className="space-y-3">
-            <Button onClick={handleHost} className="w-full" size="lg">
-              <Play className="w-4 h-4 mr-2" />
-              Host a Game
-            </Button>
-
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-background px-2 text-muted-foreground">Or</span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="inviteCode">Invite Code</Label>
-              <Input
-                id="inviteCode"
-                placeholder="e.g., chomsky-saussure-a3b7"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value)}
-              />
-              <Button onClick={handleJoin} variant="outline" className="w-full" size="lg">
-                Join Game
-              </Button>
-            </div>
-          </div>
-
-          {/* Fun Fact */}
-          <Alert>
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-xs">
-              <strong>Did you know?</strong> {randomFact}
-            </AlertDescription>
-          </Alert>
-
-          <button
-            onClick={onShowHelp}
-            className="w-full text-sm text-blue-600 hover:underline flex items-center justify-center gap-1"
-          >
-            <HelpCircle className="w-4 h-4" />
-            New here? How to play
-          </button>
-
-          <p className="text-xs text-center text-muted-foreground">
-            No accounts, no installs — you and a friend just need this page open in
-            your browsers.
+          <Button onClick={startHost} className="w-full font-note text-lg" size="lg">
+            <Play className="w-4 h-4 mr-2" />
+            Start Game
+          </Button>
+          <p className="font-note text-xs text-muted-foreground text-center">
+            You&apos;ll get an invite code to share with a friend.
           </p>
-        </CardContent>
-      </Card>
+        </div>
+      </Modal>
+
+      {/* Join: name + the code your friend shared */}
+      <Modal open={modal === 'join'} onClose={() => setModal(null)} title="Join a Game">
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="joinName" className="font-note text-base">Your name</Label>
+            <Input
+              id="joinName"
+              placeholder="e.g., Professor Oak"
+              value={playerName}
+              onChange={(e) => setPlayerName(e.target.value)}
+              maxLength={20}
+              autoFocus
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="joinCode" className="font-note text-base">Invite code</Label>
+            <Input
+              id="joinCode"
+              placeholder="e.g., chomsky-saussure-a3b7"
+              value={inviteCode}
+              onChange={(e) => setInviteCode(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && startJoin()}
+            />
+          </div>
+          <Button onClick={startJoin} className="w-full font-note text-lg" size="lg">
+            <UserPlus className="w-4 h-4 mr-2" />
+            Join Game
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 };
@@ -887,10 +923,8 @@ export default function IPA_ScrabbleGame() {
             className="flex items-center gap-2 group"
             title="Back to lobby"
           >
-            <span className="w-7 h-7 rounded-md bg-amber-400 border border-amber-600 shadow-sm flex items-center justify-center text-amber-950 font-bold text-sm group-hover:scale-105 transition-transform">
-              ɪ
-            </span>
-            <span className="text-lg font-semibold tracking-tight">
+            <Wug className="w-9 h-9 group-hover:scale-105 transition-transform" />
+            <span className="font-hand text-2xl font-bold tracking-tight">
               IPA Scrabble
             </span>
           </button>
