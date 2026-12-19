@@ -99,9 +99,7 @@ The game is a static site — any static host works:
   the rules in `database-rules.json` (Firebase console → Realtime Database →
   Rules). Messages are encrypted end-to-end; the invite code is the secret
   that unlocks the game room.
-- The ˈ and ˌ tiles are optional stress markers (0 points), ignored when the
-  game checks words. Every other tile is a sound that appears in dictionary
-  words.
+- Every tile is a sound that appears in dictionary words.
 
 ## Credits
 

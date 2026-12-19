@@ -301,13 +301,17 @@ async function main() {
     );
 
     // Structural guard — the check that would have caught the tie-bar bug:
-    // every character in every dictionary key must be placeable as a tile
-    // (ː and ̃ are excluded: optional modifiers that validation strips).
+    // every character in every dictionary key must be placeable as a tile.
+    // Stress markers (ˈ ˌ) are excluded: players don't place them, but every
+    // word also has a stress-free variant indexed, so it stays spellable.
+    // Any OTHER non-tile character (e.g. a tie-bar regression) would make
+    // some word unspellable.
     const tileSet = new Set(IPA_TILES.map((t) => t.char));
+    const STRESS = new Set(['\u02C8', '\u02CC']); // ˈ ˌ
     const badChars = new Set<string>();
     for (const k of Object.keys(realDict.ipaToWords)) {
       for (const c of k) {
-        if (!tileSet.has(c) && c !== '\u0303' && c !== '\u02D0') badChars.add(c);
+        if (!tileSet.has(c) && !STRESS.has(c)) badChars.add(c);
       }
     }
     check(
@@ -339,10 +343,6 @@ async function main() {
       const words = await wv.validateIPAWord(ipa);
       check(`${label} validates`, words.includes(expectWord), words.slice(0, 3));
     }
-
-    // Modifier tiles must not break an otherwise-valid word
-    const withMod = await wv.validateIPAWord('k\u02C8æt'); // k + ˈ (stress) + æt
-    check('stress marker stripped during validation', withMod.includes('cat'), withMod.slice(0, 3));
   }
 
   console.log(failures === 0 ? '\nALL TESTS PASSED' : `\n${failures} TEST(S) FAILED`);

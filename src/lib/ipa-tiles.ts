@@ -1,6 +1,6 @@
 export interface IPATile {
   char: string;
-  type: 'consonant' | 'vowel' | 'affricate' | 'modifier';
+  type: 'consonant' | 'vowel' | 'affricate';
   description: string;
   points: number;
   count: number; // Number of tiles in the game
@@ -69,12 +69,6 @@ export const IPA_TILES: IPATile[] = [
   { char: 'ɔ', type: 'vowel', description: 'open-mid back', points: 3, count: 2 },
   { char: 'ɜ', type: 'vowel', description: 'open-mid central', points: 4, count: 1 },
   { char: 'ɝ', type: 'vowel', description: 'r-colored vowel (as in "bird")', points: 4, count: 2 },
-
-  // Modifiers - optional markers (0 points). ː (length) and ̃ (nasal) were
-  // removed: this American-English dictionary has no length or nasal contrasts,
-  // so those tiles could never affect a word (informationless).
-  { char: 'ˈ', type: 'modifier', description: 'primary stress', points: 0, count: 2 },
-  { char: 'ˌ', type: 'modifier', description: 'secondary stress', points: 0, count: 2 },
 ];
 
 // Create tile bag by expanding counts
@@ -99,10 +93,7 @@ function shuffle<T>(array: T[]): T[] {
 }
 
 // Example hints for the tile reference (American English sounds).
-// Most tiles spell sounds that appear in dictionary words. The 0-point
-// modifiers (ˈ ˌ ː ̃) are optional markers the game ignores when checking
-// words. ʔ and ɾ are sounds the dictionary never uses — a word containing
-// them fails a challenge.
+// Every tile is a sound that appears in dictionary words.
 export const TILE_EXAMPLES: Record<string, string> = {
   // consonants
   n: 'no', t: 'ten', s: 'see', m: 'man', l: 'leg', k: 'key', r: 'red',
@@ -113,11 +104,12 @@ export const TILE_EXAMPLES: Record<string, string> = {
   ə: 'about', i: 'see', ɪ: 'sit', a: 'eye (aɪ)', e: 'say (eɪ)',
   ɛ: 'bed', æ: 'cat', ɑ: 'father', ɔ: 'law', o: 'go (oʊ)',
   u: 'blue', ʊ: 'book', ʌ: 'but', ɝ: 'bird',
-  // Modifiers (0 pts) are optional markers; the affricates are valid.
-  'ˈ': 'primary stress — optional, e.g. ˈkæt. Ignored when checking.',
-  'ˌ': 'secondary stress — optional. Ignored when checking.',
+  // affricates (the tie-bar is stripped when checking, so these match the
+  // dictionary's tie-bar-free forms)
   't͡s': 'the -ts at the end of "cats" — valid',
   'd͡z': 'the -dz at the end of "kids" — valid',
+  't͡ʃ': 'the "ch" in "cheese" — valid',
+  'd͡ʒ': 'the "j" in "job" — valid',
 };
 
 // Worked examples: English word → tile spelling the game accepts

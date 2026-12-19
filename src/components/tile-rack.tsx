@@ -17,7 +17,6 @@ const DOT: Record<string, string> = {
   consonant: 'bg-sky-600/70',
   vowel: 'bg-emerald-600/70',
   affricate: 'bg-violet-600/70',
-  modifier: 'bg-amber-600/70',
 };
 
 const TileRack: React.FC<TileRackProps> = ({
@@ -91,7 +90,7 @@ const TileRack: React.FC<TileRackProps> = ({
 
       {/* Tile type legend */}
       <div className="mt-3 pt-3 border-t border-dashed border-border flex flex-wrap gap-x-3 gap-y-1 justify-center font-note text-xs text-muted-foreground">
-        {(['consonant', 'vowel', 'affricate', 'modifier'] as const).map((type) => (
+        {(['consonant', 'vowel', 'affricate'] as const).map((type) => (
           <div key={type} className="flex items-center gap-1">
             <div className={`w-2 h-2 rounded-full ${DOT[type]}`} />
             <span className="capitalize">{type}</span>

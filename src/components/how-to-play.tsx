@@ -163,9 +163,7 @@ const HowToPlay: React.FC<HowToPlayProps> = ({ open, onClose }) => {
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              Most tiles spell a sound that appears in dictionary words. The two 0-point
-              tiles (ˈ ˌ) are optional stress markers — the game ignores them when
-              checking your word, so they&apos;re safe to place.
+              Every tile spells a sound that appears in dictionary words.
             </p>
           </section>
         </CardContent>

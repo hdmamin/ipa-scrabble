@@ -9,7 +9,7 @@ export interface Player {
 export interface IPATile {
   id: string;
   char: string;
-  type: 'consonant' | 'vowel' | 'affricate' | 'modifier';
+  type: 'consonant' | 'vowel' | 'affricate';
   description: string;
   points: number;
 }

@@ -61,11 +61,11 @@ export function loadDictionary(): Promise<CMUData> {
 /**
  * Validate an IPA sequence (as spelled by placed tiles) against the
  * dictionary. Tries the exact string first, then a normalized variant with
- * the tie-bar (͡), stress markers (ˈ ˌ), and the length/nasal modifiers
- * (ː ̃) removed — so a word validates whether spelled with the single-tile
- * affricates (t͡ʃ d͡ʒ t͡s d͡z) or as separate tiles (tʃ dʒ ts dz), and with or
- * without stress/modifier tiles. (No dictionary key contains a tie-bar, ː,
- * or ̃, so keeping them could only cause false negatives.)
+ * the tie-bar (͡) removed — so a word validates whether spelled with the
+ * single-tile affricates (t͡ʃ d͡ʒ t͡s d͡z) or as separate tiles (tʃ dʒ ts dz).
+ * The dictionary contains no tie-bars in any key, and indexes both the
+ * stressed and stress-less form of every word, so the tie-bar is the only
+ * normalization needed.
  *
  * @returns matching English words (empty if not found)
  */
@@ -78,10 +78,9 @@ export async function validateIPAWord(ipaSequence: string): Promise<string[]> {
   const words = d.ipaToWords[normalized];
   if (words && words.length > 0) return [...words];
 
-  // Normalize: drop tie-bars (so the single-tile affricates t͡ʃ d͡ʒ t͡s d͡z
-  // match the tie-bar-free dictionary, same as separate tiles tʃ dʒ ts dz),
-  // plus stress markers and the optional modifier tiles.
-  const bare = normalized.replace(/[\u0361\u02D0\u0303\u02C8\u02CC]/g, '');
+  // Normalize: drop tie-bars so the single-tile affricates t͡ʃ d͡ʒ t͡s d͡z
+  // match the tie-bar-free dictionary (same as separate tiles tʃ dʒ ts dz).
+  const bare = normalized.replace(/[\u0361]/g, '');
   if (bare !== normalized) {
     const loose = d.ipaToWords[bare];
     if (loose && loose.length > 0) return [...loose];
