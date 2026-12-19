@@ -294,6 +294,53 @@ async function main() {
     check('wire turn matches', gs.currentPlayerIndex === s2.turnIndex);
   }
 
+  console.log('real dictionary: tile spellability');
+  {
+    const fs = await import('fs');
+    const realDict = JSON.parse(
+      fs.readFileSync(new URL('../public/data/cmudict-ipa.json', import.meta.url), 'utf-8')
+    );
+
+    // Structural guard — the check that would have caught the tie-bar bug:
+    // every character in every dictionary key must be placeable as a tile
+    // (ː and ̃ are excluded: optional modifiers that validation strips).
+    const tileSet = new Set(IPA_TILES.map((t) => t.char));
+    const badChars = new Set<string>();
+    for (const k of Object.keys(realDict.ipaToWords)) {
+      for (const c of k) {
+        if (!tileSet.has(c) && c !== '\u0303' && c !== '\u02D0') badChars.add(c);
+      }
+    }
+    check(
+      'all dictionary keys spellable with tiles',
+      badChars.size === 0,
+      `unspellable chars: ${[...badChars].map((c) => JSON.stringify(c)).join(' ')}`
+    );
+
+    // Words spelled the way a player would spell them (tile chars only) must
+    // validate against the REAL dictionary, via the real validateIPAWord.
+    // Fresh module instance (query-string import) so it loads the real dict.
+    (globalThis as any).fetch = async () => ({ ok: true, json: async () => realDict });
+    const wv = await import('../src/lib/word-validation?real=1');
+    const cases: [string, string, string][] = [
+      ['cat', 'kæt', 'cat'],
+      ['job (affricate, no tie-bar)', 'dʒˈɑb', 'job'],
+      ['cheese (affricate)', 'tʃˈiz', 'cheese'],
+      ['edge (affricate)', 'ˈɛdʒ', 'edge'],
+      ['hike', 'hˈaɪk', 'hike'],
+      ['wug', 'wʌg', 'wug'],
+      ['chomsky', 'tʃˈɑmski', 'chomsky'],
+    ];
+    for (const [label, ipa, expectWord] of cases) {
+      const words = await wv.validateIPAWord(ipa);
+      check(`${label} validates`, words.includes(expectWord), words.slice(0, 3));
+    }
+
+    // Modifier tiles must not break an otherwise-valid word
+    const withMod = await wv.validateIPAWord('k\u02D0æt'); // k + ː + æt
+    check('modifier tile stripped during validation', withMod.includes('cat'), withMod.slice(0, 3));
+  }
+
   console.log(failures === 0 ? '\nALL TESTS PASSED' : `\n${failures} TEST(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);
 }

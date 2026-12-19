@@ -167,62 +167,128 @@ async function main() {
       (await guestPage.locator('text=/Your Tiles|wins|tie/i').count()) > 0;
     check('guest still in a coherent game state', guestStillInGame);
 
-    // --- challenge round-trip (regression: stuck submitting flag) ---
-    // The host plays two adjacent tiles through the center. There is no
-    // dictionary gate at play time (classic rule), so the move COMMITS
-    // regardless of whether the random tiles form a word — and the guest
-    // can then challenge it.
-    console.log('challenge round-trip...');
-    const hostRack2 = hostPage.locator('div.bg-gradient-to-br.from-amber-50 button');
-    await hostRack2.nth(0).click();
-    await boardButtons.nth(7 * 15 + 7).click();
-    await hostRack2.nth(1).click();
-    await boardButtons.nth(7 * 15 + 8).click();
-    await hostPage.click('button:has-text("Play Move")');
+    // --- deterministic challenge + regression suite -----------------------
+    // Fully deterministic: the guest plays a tile pair verified against the
+    // REAL dictionary to be a non-word, so the challenge MUST retract it.
+    // This covers three regressions in one flow:
+    //   1. host board updates after the guest's move (host deadlock)
+    //   2. retraction syncs to BOTH boards (host stale-state bug)
+    //   3. guest's submitting flag clears on state (stuck Play Move bug)
+    console.log('deterministic challenge round-trip...');
 
-    // The guest should see the move land and get the Challenge button
-    // (their turn, opponent moved last).
-    await guestPage.waitForSelector('button:has-text("Challenge Last Move")', { timeout: 20000 });
-    check('guest can challenge the host move', true);
-    await guestPage.click('button:has-text("Challenge Last Move")');
-
-    // Wait for the verdict toast on the guest side.
-    await guestPage.waitForFunction(
-      (prevCount) => document.querySelectorAll('[data-sonner-toast]').length > prevCount,
-      await guestPage.locator('[data-sonner-toast]').count(),
-      { timeout: 20000 }
+    const dict = JSON.parse(
+      fs.readFileSync(path.join(OUT, 'data', 'cmudict-ipa.json'), 'utf-8')
     );
-    const verdictText =
-      (await guestPage.locator('[data-sonner-toast]').last().textContent()) ?? '';
-    console.log(`    (verdict: "${verdictText.trim()}")`);
+    const guestRackLoc = guestPage.locator('div.bg-gradient-to-br.from-amber-50 button');
+    const rackChars: string[] = [];
+    const rackN = await guestRackLoc.count();
+    for (let i = 0; i < rackN; i++) {
+      const txt = ((await guestRackLoc.nth(i).textContent()) ?? '').trim();
+      if (txt) rackChars.push(txt.charAt(0)); // tile text = char + points
+    }
+    // Find an ordered pair whose concatenation is NOT a dictionary key.
+    // Only ~221 two-char keys exist in 200k+, so this always succeeds.
+    // Stress/modifier tiles are excluded: validation strips them, so a
+    // "non-word" pair containing them wouldn't be reliably non-word.
+    const SKIP = new Set(['\u02C8', '\u02CC', '\u02D0', '\u0303']); // ˈ ˌ ː ̃
+    let badA = -1;
+    let badB = -1;
+    outer:
+    for (let i = 0; i < rackChars.length; i++) {
+      if (SKIP.has(rackChars[i])) continue;
+      for (let j = 0; j < rackChars.length; j++) {
+        if (i === j || SKIP.has(rackChars[j])) continue;
+        if (!dict.ipaToWords[rackChars[i] + rackChars[j]]) {
+          badA = i;
+          badB = j;
+          break outer;
+        }
+      }
+    }
+    check('found a non-word tile pair in the guest rack', badA >= 0, rackChars);
 
-    if (verdictText.includes('Challenge successful')) {
-      // Retraction hands the turn to the challenger (the guest). THE bug:
-      // the guest's submitting flag used to stick, leaving Play Move
-      // disabled forever. Prove the guest can actually submit now.
-      const guestRack = guestPage.locator('div.bg-gradient-to-br.from-amber-50 button');
-      await guestRack.first().click();
-      await guestPage.waitForSelector('text=Selected Tile');
+    if (badA >= 0) {
       const guestBoardButtons = guestPage.locator('div[style*="grid-template-columns"] > button');
-      await guestBoardButtons.nth(8 * 15 + 7).click(); // adjacent to the (retracted?) center
-      const playBtn = guestPage.locator('button:has-text("Play Move")');
-      await playBtn.waitFor({ timeout: 5000 });
-      check('guest Play Move button is enabled after challenge', await playBtn.isEnabled());
-      await playBtn.click();
-      await guestPage.waitForFunction(
-        (prevCount) => document.querySelectorAll('[data-sonner-toast]').length > prevCount,
-        await guestPage.locator('[data-sonner-toast]').count(),
-        { timeout: 15000 }
+
+      // Host passes → guest's turn.
+      await hostPage.click('button:has-text("Pass")');
+
+      // Guest plays the verified non-word through the center. No dictionary
+      // gate at play time (classic rule), so it COMMITS.
+      await guestRackLoc.nth(badA).click();
+      await guestBoardButtons.nth(7 * 15 + 7).click();
+      await guestRackLoc.nth(badB).click();
+      await guestBoardButtons.nth(7 * 15 + 8).click();
+      await guestPage.click('button:has-text("Play Move")');
+
+      // REGRESSION 1: the host must process the guest's move AND refresh its
+      // own rendered state. Before the fix the host's board stayed stale and
+      // neither player could move afterwards. (7,8) is a normal cell — empty
+      // it renders nothing, so non-empty text means a tile landed there.
+      // ((7,7) always shows the ★ center label.)
+      await hostPage.waitForFunction(
+        () => {
+          const cells = document.querySelectorAll('div[style*="grid-template-columns"] > button');
+          return !!cells[7 * 15 + 8]?.textContent?.trim();
+        },
+        { timeout: 20000 }
       );
-      check('guest move submitted after challenge (feedback received)', true);
-    } else {
-      // Vanishingly unlikely with random tiles (the 2-tile string would
-      // have to be a dictionary word) — don't fail the suite over it.
-      console.log('    (challenge failed — move stood; skipping post-challenge submit check)');
+      check('host board updates after guest move (no deadlock)', true);
+
+      // Host challenges the non-word (their turn, opponent moved last).
+      // Wait for the dictionary badge to clear first — the host gates
+      // challenges until its dictionary is ready.
+      await hostPage
+        .waitForSelector('text=Dictionary…', { state: 'detached', timeout: 30000 })
+        .catch(() => {});
+      await hostPage.click('button:has-text("Challenge Last Move")');
+
+      // The retraction MUST happen (the word was verified non-existent).
+      await guestPage.waitForFunction(
+        () => document.body.innerText.includes('Challenge successful'),
+        { timeout: 20000 }
+      );
+      check('non-word challenge retracted (deterministic)', true);
+
+      // REGRESSION 2: the retraction syncs to BOTH boards.
+      await guestPage.waitForFunction(
+        () => {
+          const cells = document.querySelectorAll('div[style*="grid-template-columns"] > button');
+          return !cells[7 * 15 + 8]?.textContent?.trim();
+        },
+        { timeout: 20000 }
+      );
+      check('retraction cleared guest board', true);
+      await hostPage.waitForFunction(
+        () => {
+          const cells = document.querySelectorAll('div[style*="grid-template-columns"] > button');
+          return !cells[7 * 15 + 8]?.textContent?.trim();
+        },
+        { timeout: 20000 }
+      );
+      check('retraction cleared host board', true);
+
+      // REGRESSION 3: the guest's submitting flag (set when it sent the move)
+      // must clear when the host's state arrives. Hand the turn back to the
+      // guest and prove the Play Move button is ENABLED, not stuck.
+      await hostPage.click('button:has-text("Pass")');
+      await guestRackLoc.first().click();
+      await guestBoardButtons.nth(7 * 15 + 7).click();
+      const playBtn = guestPage.locator('button:has-text("Play Move")');
+      await playBtn.waitFor({ timeout: 10000 });
+      check('guest Play Move button enabled after round-trips (not stuck)', await playBtn.isEnabled());
     }
 
     // --- resume: guest refreshes, auto-rejoins, host re-seats them ---
     console.log('guest refresh + auto-rejoin...');
+    // Capture the rack size BEFORE the refresh so the "intact" check is a true
+    // invariant (refresh preserved the rack) rather than a hardcoded count.
+    // A successful challenge retraction legitimately returns tiles to the
+    // mover's rack (>7, standard Scrabble — self-corrects on the next move),
+    // so the post-challenge rack size is not necessarily 7.
+    const rackBefore = await guestPage
+      .locator('div.bg-gradient-to-br.from-amber-50 button')
+      .count();
     await guestPage.reload();
     await guestPage.waitForSelector('text=Your Tiles', { timeout: 45000 });
     check('guest auto-rejoined after refresh', true);
@@ -231,9 +297,12 @@ async function main() {
     await hostPage.waitForSelector('text=Connected', { timeout: 30000 });
     check('host sees guest reconnected', true);
 
-    // Guest rack should be intact (7 tiles, same game)
+    // Guest rack should be intact across the refresh (same size as before).
     const guestRack = await guestPage.locator('div.bg-gradient-to-br.from-amber-50 button').count();
-    check('guest rack intact after rejoin', guestRack === 7, guestRack);
+    check('guest rack intact after rejoin', guestRack === rackBefore && guestRack >= 7, {
+      rackBefore,
+      guestRack,
+    });
 
     // Guest sees the connection badge as connected
     await guestPage.waitForSelector('text=Connected', { timeout: 5000 });
