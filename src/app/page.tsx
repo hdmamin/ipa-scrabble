@@ -256,6 +256,7 @@ export default function IPA_ScrabbleGame() {
   const [peersOnline, setPeersOnline] = useState(0);
   const [fbConnected, setFbConnected] = useState(false);
   const [connStats, setConnStats] = useState({ sent: 0, received: 0, dropped: 0, decryptFailures: 0 });
+  const [showConnInfo, setShowConnInfo] = useState(false);
   const [peerFound, setPeerFound] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -972,18 +973,19 @@ export default function IPA_ScrabbleGame() {
               <LogOut className="w-4 h-4 sm:mr-1.5" />
               <span className="hidden sm:inline">Leave</span>
             </Button>
-            <Badge variant={peerConnected ? 'default' : 'destructive'}>
-              {peerConnected ? 'Connected' : opponentLeft ? 'Opponent left' : 'Connecting…'}
-            </Badge>
-            {gameState.gameStarted && (
-              <span
-                className="text-[10px] text-muted-foreground font-mono"
-                title="Messages sent (↑) / received (↓) via Firebase this session"
+            <Badge
+              asChild
+              variant={peerConnected ? 'default' : 'destructive'}
+              className="cursor-pointer"
+            >
+              <button
+                type="button"
+                onClick={() => setShowConnInfo(true)}
+                title="Connection details"
               >
-                ↑{connStats.sent} ↓{connStats.received}
-                {connStats.decryptFailures > 0 ? ` ✕${connStats.decryptFailures}` : ''}
-              </span>
-            )}
+                {peerConnected ? 'Connected' : opponentLeft ? 'Opponent left' : 'Connecting…'}
+              </button>
+            </Badge>
           </div>
         </div>
       </header>
@@ -1041,6 +1043,46 @@ export default function IPA_ScrabbleGame() {
             </Card>
           </div>
         )}
+
+        {/* Connection details — tucked behind the status badge to keep the
+            header clean, but still available when debugging connectivity */}
+        <Modal open={showConnInfo} onClose={() => setShowConnInfo(false)} title="Connection">
+          <div className="space-y-2 font-note text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Firebase</span>
+              <span className={fbConnected ? 'text-emerald-600' : 'text-destructive'}>
+                {fbConnected ? 'online' : 'offline'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Opponent online</span>
+              <span>{peersOnline > 0 ? 'yes' : 'no'}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Messages sent</span>
+              <span>{connStats.sent}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Messages received</span>
+              <span>{connStats.received}</span>
+            </div>
+            {connStats.dropped > 0 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Dropped</span>
+                <span>{connStats.dropped}</span>
+              </div>
+            )}
+            {connStats.decryptFailures > 0 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Decrypt errors</span>
+                <span className="text-destructive">{connStats.decryptFailures}</span>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground/70 pt-2 border-t border-dashed border-border">
+              Game messages travel encrypted through Firebase Realtime Database.
+            </p>
+          </div>
+        </Modal>
 
         <div className="grid lg:grid-cols-4 gap-6">
           {/* Left Panel: Game Info */}
