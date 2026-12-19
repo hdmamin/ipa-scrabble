@@ -163,8 +163,11 @@ const HowToPlay: React.FC<HowToPlayProps> = ({ open, onClose }) => {
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              Tiles marked &ldquo;spice&rdquo; never appear in dictionary words — they&apos;re 0-point
-              filler. Everything else can be played.
+              Most tiles spell sounds that appear in dictionary words. The four 0-point
+              tiles (ˈ ˌ ː ̃) are optional markers — the game ignores them when
+              checking your word, so they&apos;re safe to place. The ʔ and ɾ tiles are
+              sounds the dictionary never uses: a word containing one will fail a
+              challenge.
             </p>
           </section>
         </CardContent>

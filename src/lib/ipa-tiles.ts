@@ -98,9 +98,11 @@ function shuffle<T>(array: T[]): T[] {
   return arr;
 }
 
-// Friendly example words for the tile reference (American English sounds).
-// "Spice" tiles never appear in dictionary words — 0-point filler from the
-// original tile design.
+// Example hints for the tile reference (American English sounds).
+// Most tiles spell sounds that appear in dictionary words. The 0-point
+// modifiers (ˈ ˌ ː ̃) are optional markers the game ignores when checking
+// words. ʔ and ɾ are sounds the dictionary never uses — a word containing
+// them fails a challenge.
 export const TILE_EXAMPLES: Record<string, string> = {
   // consonants
   n: 'no', t: 'ten', s: 'see', m: 'man', l: 'leg', k: 'key', r: 'red',
@@ -111,15 +113,15 @@ export const TILE_EXAMPLES: Record<string, string> = {
   ə: 'about', i: 'see', ɪ: 'sit', a: 'eye (aɪ)', e: 'say (eɪ)',
   ɛ: 'bed', æ: 'cat', ɑ: 'father', ɔ: 'law', o: 'go (oʊ)',
   u: 'blue', ʊ: 'book', ʌ: 'but', ɝ: 'bird',
-  // modifiers & spice
-  'ˈ': 'stress — before the stressed syllable: ˈkæt',
-  'ˌ': 'secondary stress',
-  'ː': 'long mark (spice — not in words)',
-  '̃': 'nasalization (spice — not in words)',
-  'ʔ': 'uh-oh stop (spice — not in words)',
-  'ɾ': 'tapped r, berry (spice — not in words)',
-  't͡s': 'cats ending (spice — not in words)',
-  'd͡z': 'kids ending (spice — not in words)',
+  // Modifiers (0 pts) are optional markers; ʔ and ɾ are not in any word.
+  'ˈ': 'primary stress — optional, e.g. ˈkæt. Ignored when checking.',
+  'ˌ': 'secondary stress — optional. Ignored when checking.',
+  'ː': 'length mark — optional decoration. Ignored when checking.',
+  '̃': 'nasalization — optional decoration. Ignored when checking.',
+  'ʔ': 'glottal stop — not in any dictionary word; fails a challenge',
+  'ɾ': 'tapped r — not in dictionary words; fails a challenge',
+  't͡s': 'the -ts at the end of "cats" — valid',
+  'd͡z': 'the -dz at the end of "kids" — valid',
 };
 
 // Worked examples: English word → tile spelling the game accepts

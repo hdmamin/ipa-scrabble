@@ -99,8 +99,9 @@ The game is a static site — any static host works:
   the rules in `database-rules.json` (Firebase console → Realtime Database →
   Rules). Messages are encrypted end-to-end; the invite code is the secret
   that unlocks the game room.
-- The ː and ̃ modifier tiles can't appear in dictionary words, so words
-  containing them won't validate (they're 0-point spice).
+- The 0-point modifier tiles (ˈ ˌ ː ̃) are optional markers, ignored when the
+  game checks words. The ʔ (glottal stop) and ɾ (tap) tiles are sounds that
+  appear in no dictionary word, so a word containing them won't validate.
 
 ## Credits
 
