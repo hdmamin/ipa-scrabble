@@ -163,11 +163,9 @@ const HowToPlay: React.FC<HowToPlayProps> = ({ open, onClose }) => {
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              Most tiles spell sounds that appear in dictionary words. The four 0-point
-              tiles (ˈ ˌ ː ̃) are optional markers — the game ignores them when
-              checking your word, so they&apos;re safe to place. The ʔ and ɾ tiles are
-              sounds the dictionary never uses: a word containing one will fail a
-              challenge.
+              Most tiles spell a sound that appears in dictionary words. The two 0-point
+              tiles (ˈ ˌ) are optional stress markers — the game ignores them when
+              checking your word, so they&apos;re safe to place.
             </p>
           </section>
         </CardContent>

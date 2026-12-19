@@ -341,8 +341,8 @@ async function main() {
     }
 
     // Modifier tiles must not break an otherwise-valid word
-    const withMod = await wv.validateIPAWord('k\u02D0æt'); // k + ː + æt
-    check('modifier tile stripped during validation', withMod.includes('cat'), withMod.slice(0, 3));
+    const withMod = await wv.validateIPAWord('k\u02C8æt'); // k + ˈ (stress) + æt
+    check('stress marker stripped during validation', withMod.includes('cat'), withMod.slice(0, 3));
   }
 
   console.log(failures === 0 ? '\nALL TESTS PASSED' : `\n${failures} TEST(S) FAILED`);

@@ -40,8 +40,8 @@ export const IPA_TILES: IPATile[] = [
   { char: 'ð', type: 'consonant', description: 'voiced dental fricative', points: 5, count: 1 },
   { char: 'ʒ', type: 'consonant', description: 'voiced postalveolar fricative', points: 5, count: 1 },
   { char: 'ŋ', type: 'consonant', description: 'velar nasal', points: 5, count: 1 },
-  { char: 'ʔ', type: 'consonant', description: 'glottal stop', points: 6, count: 1 },
-  { char: 'ɾ', type: 'consonant', description: 'alveolar tap', points: 5, count: 1 },
+  // Note: ʔ (glottal stop) and ɾ (tap) were removed — those sounds appear in
+  // no dictionary word, so a word containing them could never validate.
 
   // Affricates (7-8 points - very rare)
   { char: 't͡s', type: 'affricate', description: 'alveolar affricate', points: 7, count: 1 },
@@ -70,11 +70,11 @@ export const IPA_TILES: IPATile[] = [
   { char: 'ɜ', type: 'vowel', description: 'open-mid central', points: 4, count: 1 },
   { char: 'ɝ', type: 'vowel', description: 'r-colored vowel (as in "bird")', points: 4, count: 2 },
 
-  // Modifiers - special tiles (0-2 points, but have powerup effects)
+  // Modifiers - optional markers (0 points). ː (length) and ̃ (nasal) were
+  // removed: this American-English dictionary has no length or nasal contrasts,
+  // so those tiles could never affect a word (informationless).
   { char: 'ˈ', type: 'modifier', description: 'primary stress', points: 0, count: 2 },
   { char: 'ˌ', type: 'modifier', description: 'secondary stress', points: 0, count: 2 },
-  { char: 'ː', type: 'modifier', description: 'long', points: 0, count: 2 },
-  { char: '̃', type: 'modifier', description: 'nasalization', points: 0, count: 2 },
 ];
 
 // Create tile bag by expanding counts
@@ -113,13 +113,9 @@ export const TILE_EXAMPLES: Record<string, string> = {
   ə: 'about', i: 'see', ɪ: 'sit', a: 'eye (aɪ)', e: 'say (eɪ)',
   ɛ: 'bed', æ: 'cat', ɑ: 'father', ɔ: 'law', o: 'go (oʊ)',
   u: 'blue', ʊ: 'book', ʌ: 'but', ɝ: 'bird',
-  // Modifiers (0 pts) are optional markers; ʔ and ɾ are not in any word.
+  // Modifiers (0 pts) are optional markers; the affricates are valid.
   'ˈ': 'primary stress — optional, e.g. ˈkæt. Ignored when checking.',
   'ˌ': 'secondary stress — optional. Ignored when checking.',
-  'ː': 'length mark — optional decoration. Ignored when checking.',
-  '̃': 'nasalization — optional decoration. Ignored when checking.',
-  'ʔ': 'glottal stop — not in any dictionary word; fails a challenge',
-  'ɾ': 'tapped r — not in dictionary words; fails a challenge',
   't͡s': 'the -ts at the end of "cats" — valid',
   'd͡z': 'the -dz at the end of "kids" — valid',
 };
