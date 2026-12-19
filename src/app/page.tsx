@@ -379,8 +379,10 @@ export default function IPA_ScrabbleGame() {
       .map((w) => (w.englishWords.length ? `"${w.word}" (${w.englishWords[0]})` : `"${w.word}"`))
       .join(', ');
     if (verdict.valid) {
+      // Neutral wording: this toast is seen by the challenger AND (when the
+      // host challenges) by the opponent, so it can't assume "you".
       toast.warning(
-        `Challenge failed — the move stands: ${list}. You'll sit out your next turn.`,
+        `Challenge failed — the move stands: ${list}. The challenger loses their turn.`,
         { duration: 8000 }
       );
     } else if (verdict.retracted) {

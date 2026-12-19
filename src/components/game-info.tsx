@@ -136,7 +136,7 @@ const GameInfo: React.FC<GameInfoProps> = ({
                 <p className="text-[11px] text-muted-foreground mt-1">
                   Suspect their word isn't real? Words aren't auto-checked —
                   a successful challenge retracts it; a failed one costs you
-                  your next turn.
+                  your turn.
                 </p>
               </div>
             )}

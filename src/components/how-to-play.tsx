@@ -83,7 +83,7 @@ const HowToPlay: React.FC<HowToPlayProps> = ({ open, onClose }) => {
                   <strong className="text-foreground">Words are not auto-checked.</strong> If you
                   suspect a word isn&apos;t real, hit <strong className="text-foreground">Challenge</strong>{' '}
                   on their last move: bogus words get taken back and the mover loses their turn; if
-                  the word stands, <em>you</em> lose your next turn. One challenge per move.
+                  the word stands, <em>you</em> lose your turn. One challenge per move.
                 </span>
               </li>
               <li className="flex gap-2">

@@ -519,8 +519,8 @@ export interface ChallengeVerdict {
  * This is the classic mechanic — moves are NOT validated at play time, so
  * the challenge is where word validity gets checked. If the move is bogus,
  * it's retracted: tiles return to the mover's rack, the score is reversed,
- * and the mover loses their turn. If the move stands, the challenger sits
- * out their next turn.
+ * and the mover loses their turn. If the move stands, the challenger loses
+ * their turn and the mover goes again.
  */
 export async function challengeMove(
   state: RoomState,
