@@ -95,14 +95,14 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
         <motion.div
           initial={{ scale: 0, rotate: -180 }}
           animate={{ scale: 1, rotate: 0 }}
-          className="bg-gradient-to-br from-amber-500 to-orange-600 text-white px-8 py-6 rounded-lg shadow-2xl max-w-md"
+          className="bg-card text-foreground px-8 py-6 rounded-lg shadow-2xl max-w-md border-2 border-foreground/15"
         >
           <div className="text-6xl mb-4">🧠</div>
-          <h2 className="text-2xl font-bold mb-3">CHOMSKY APPROVES!</h2>
-          <blockquote className="italic text-lg border-l-4 border-white/30 pl-4 mb-3">
+          <h2 className="font-hand text-3xl font-bold mb-3">CHOMSKY APPROVES!</h2>
+          <blockquote className="italic text-lg border-l-4 border-foreground/20 pl-4 mb-3">
             "Colorless green ideas sleep furiously."
           </blockquote>
-          <p className="text-sm opacity-90">
+          <p className="text-sm text-muted-foreground">
             Your words demonstrate linguistic creativity that would make Noam proud!
           </p>
         </motion.div>
@@ -144,10 +144,10 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
         <motion.div
           initial={{ opacity: 0, y: 50 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white px-8 py-4 rounded-lg shadow-2xl z-10"
+          className="bg-card text-foreground px-8 py-4 rounded-lg shadow-2xl z-10 border-2 border-foreground/15"
         >
-          <h2 className="text-2xl font-bold mb-2">🎭 Cognitive Development!</h2>
-          <p>
+          <h2 className="font-hand text-3xl font-bold mb-2">🎭 Cognitive Development!</h2>
+          <p className="text-muted-foreground">
             Jean Piaget would celebrate this milestone in linguistic understanding!
           </p>
         </motion.div>
@@ -189,10 +189,10 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
         <motion.div
           initial={{ opacity: 0, scale: 0.5 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-8 py-4 rounded-lg shadow-2xl z-10"
+          className="bg-card text-foreground px-8 py-4 rounded-lg shadow-2xl z-10 border-2 border-foreground/15"
         >
-          <h2 className="text-2xl font-bold mb-2">✨ Structural Brilliance! ✨</h2>
-          <p>
+          <h2 className="font-hand text-3xl font-bold mb-2">✨ Structural Brilliance! ✨</h2>
+          <p className="text-muted-foreground">
             Louis Hjelmslev would recognize this as a masterful application of glossematics!
           </p>
         </motion.div>
@@ -211,16 +211,16 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
         <motion.div
           animate={{
             boxShadow: [
-              '0 0 20px rgba(59, 130, 246, 0.5)',
-              '0 0 40px rgba(59, 130, 246, 0.8)',
-              '0 0 20px rgba(59, 130, 246, 0.5)'
+              '0 0 20px rgba(217, 119, 6, 0.4)',
+              '0 0 40px rgba(217, 119, 6, 0.6)',
+              '0 0 20px rgba(217, 119, 6, 0.4)'
             ]
           }}
           transition={{ duration: 2, repeat: Infinity }}
-          className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-8 py-4 rounded-lg shadow-2xl z-10"
+          className="bg-card text-foreground px-8 py-4 rounded-lg shadow-2xl z-10 border-2 border-foreground/15"
         >
-          <h2 className="text-2xl font-bold mb-2">💎 Sign & Signifier!</h2>
-          <p>
+          <h2 className="font-hand text-3xl font-bold mb-2">💎 Sign & Signifier!</h2>
+          <p className="text-muted-foreground">
             Ferdinand de Saussure would marvel at this perfect union of signifier and signified!
           </p>
         </motion.div>
