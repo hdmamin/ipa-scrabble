@@ -24,15 +24,18 @@ const CMUDICT_URL =
   'https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict';
 
 // Consonants: single tile chars. Note G→g (U+0067), matching the tile set.
+// Affricates are emitted WITHOUT the IPA tie-bar (t͡ʃ → tʃ, d͡ʒ → dʒ): the
+// tie-bar is not a tile, so tie-bar'd keys are unreachable by players and
+// would make every ch/j/dge word (job, cheese, edge, …) fail challenges.
 const CONSONANTS = {
   B: 'b',
-  CH: 't͡ʃ',
+  CH: 'tʃ',
   D: 'd',
   DH: 'ð',
   F: 'f',
   G: 'g',
   HH: 'h',
-  JH: 'd͡ʒ',
+  JH: 'dʒ',
   K: 'k',
   L: 'l',
   M: 'm',

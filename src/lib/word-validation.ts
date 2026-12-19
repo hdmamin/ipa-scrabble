@@ -60,8 +60,10 @@ export function loadDictionary(): Promise<CMUData> {
 
 /**
  * Validate an IPA sequence (as spelled by placed tiles) against the
- * dictionary. Tries the exact string first, then a stress-free variant,
- * so words are valid with or without the ˈ/ˌ modifier tiles.
+ * dictionary. Tries the exact string first, then a normalized variant
+ * with stress markers (ˈ ˌ) and the length/nasal modifiers (ː ̃) removed,
+ * so words are valid with or without those optional tiles. (No dictionary
+ * key contains ː or ̃, so keeping them could only cause false negatives.)
  *
  * @returns matching English words (empty if not found)
  */
@@ -74,9 +76,10 @@ export async function validateIPAWord(ipaSequence: string): Promise<string[]> {
   const words = d.ipaToWords[normalized];
   if (words && words.length > 0) return [...words];
 
-  const withoutStress = normalized.replace(/[ˈˌ]/g, '');
-  if (withoutStress !== normalized) {
-    const loose = d.ipaToWords[withoutStress];
+  // Normalize: drop stress markers and the optional modifier tiles
+  const bare = normalized.replace(/[\u02D0\u0303]/g, '').replace(/[\u02C8\u02CC]/g, '');
+  if (bare !== normalized) {
+    const loose = d.ipaToWords[bare];
     if (loose && loose.length > 0) return [...loose];
   }
 
