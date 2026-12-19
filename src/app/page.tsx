@@ -498,6 +498,11 @@ export default function IPA_ScrabbleGame() {
           if (outcome.easterEgg) {
             connRef.current?.send({ t: 'egg', egg: outcome.easterEgg });
           }
+          // Refresh the HOST's own view: the guest's command just mutated the
+          // room (move/pass/exchange/resign), and without this the host's
+          // rendered state stays stale — the host thinks it's still the
+          // guest's turn and neither player can move (the deadlock).
+          setGameState(fromWire(toWire(room)));
           broadcastState();
           return;
         }
@@ -647,6 +652,11 @@ export default function IPA_ScrabbleGame() {
           }
           showChallengeVerdict(verdict);
           setGameState(fromWire(toWire(room)));
+          // Tell the guest the verdict too — otherwise it only sees the
+          // board change and never learns whether the challenge succeeded
+          // (the guest-challenge path sends this; the host-challenge path
+          // was missing it).
+          connRef.current?.send({ t: 'verdict', verdict });
           broadcastState();
           return;
         }
