@@ -106,10 +106,10 @@ export const TILE_EXAMPLES: Record<string, string> = {
   u: 'blue', ʊ: 'book', ʌ: 'but', ɝ: 'bird',
   // affricates (the tie-bar is stripped when checking, so these match the
   // dictionary's tie-bar-free forms)
-  't͡s': 'the -ts at the end of "cats" — valid',
-  'd͡z': 'the -dz at the end of "kids" — valid',
-  't͡ʃ': 'the "ch" in "cheese" — valid',
-  'd͡ʒ': 'the "j" in "job" — valid',
+  't͡s': 'the -ts at the end of "cats"',
+  'd͡z': 'the -dz at the end of "kids"',
+  't͡ʃ': 'the "ch" in "cheese"',
+  'd͡ʒ': 'the "j" in "job"',
 };
 
 // Worked examples: English word → tile spelling the game accepts
