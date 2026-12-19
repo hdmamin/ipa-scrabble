@@ -17,6 +17,15 @@ interface ScrabbleBoardProps {
   pending?: PendingTile[];
 }
 
+// Bonus-square tints, kept as soft "highlighter" washes over the paper grid.
+const BONUS_BG: Record<string, string> = {
+  'double-letter': 'bg-sky-100/70',
+  'triple-letter': 'bg-emerald-100/70',
+  'double-word': 'bg-rose-100/70',
+  'triple-word': 'bg-orange-100/70',
+  center: 'bg-amber-100/80',
+};
+
 const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
   board,
   onCellClick,
@@ -26,34 +35,17 @@ const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
   const getBonusDisplay = (cell: BoardCell) => {
     switch (cell.type) {
       case 'double-letter':
-        return <span className="text-blue-600 font-bold text-xs">DL</span>;
+        return <span className="text-sky-700/80 font-bold text-xs">DL</span>;
       case 'triple-letter':
-        return <span className="text-green-600 font-bold text-xs">TL</span>;
+        return <span className="text-emerald-700/80 font-bold text-xs">TL</span>;
       case 'double-word':
-        return <span className="text-rose-600 font-bold text-xs">DW</span>;
+        return <span className="text-rose-700/80 font-bold text-xs">DW</span>;
       case 'triple-word':
-        return <span className="text-orange-600 font-bold text-xs">TW</span>;
+        return <span className="text-orange-700/80 font-bold text-xs">TW</span>;
       case 'center':
-        return <span className="text-amber-600 font-bold text-xs">★</span>;
+        return <span className="text-amber-700/80 font-bold text-xs">★</span>;
       default:
         return '';
-    }
-  };
-
-  const getBonusColor = (cell: BoardCell) => {
-    switch (cell.type) {
-      case 'double-letter':
-        return 'bg-blue-50 border-blue-200';
-      case 'triple-letter':
-        return 'bg-green-50 border-green-200';
-      case 'double-word':
-        return 'bg-rose-50 border-rose-200';
-      case 'triple-word':
-        return 'bg-orange-50 border-orange-200';
-      case 'center':
-        return 'bg-amber-50 border-amber-300';
-      default:
-        return 'bg-white border-gray-200';
     }
   };
 
@@ -61,17 +53,21 @@ const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
     pending.find((p) => p.row === row && p.col === col);
 
   return (
-    <div className="flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-50 to-slate-100 rounded-lg shadow-inner">
-      <div className="grid gap-0.5 bg-slate-300 p-1 rounded shadow-lg"
-           style={{
-             gridTemplateColumns: 'repeat(15, minmax(0, 1fr))',
-             maxWidth: '100vw',
-             aspectRatio: '1/1'
-           }}>
+    <div className="flex flex-col items-center justify-center">
+      {/* the grid: thin pencil lines (gap over bg-border) on paper */}
+      <div
+        className="grid gap-px bg-border/60 p-px rounded-md shadow-inner overflow-hidden"
+        style={{
+          gridTemplateColumns: 'repeat(15, minmax(0, 1fr))',
+          maxWidth: '100%',
+          aspectRatio: '1/1',
+        }}
+      >
         {board.map((row) =>
           row.map((cell) => {
             const pendingPlacement = pendingAt(cell.row, cell.col);
             const displayTile = cell.tile ?? pendingPlacement?.tile ?? null;
+            const bg = BONUS_BG[cell.type] ?? 'bg-background';
 
             return (
               <button
@@ -79,37 +75,37 @@ const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
                 onClick={() => onCellClick?.(cell.row, cell.col)}
                 disabled={!isCurrentPlayerTurn || !onCellClick}
                 className={`
-                  relative w-full h-full min-w-[20px] min-h-[20px]
-                  border ${getBonusColor(cell)}
+                  relative w-full h-full min-w-[18px] min-h-[18px]
+                  ${bg}
                   flex items-center justify-center
                   transition-all duration-150
-                  hover:shadow-md
                   disabled:cursor-not-allowed
-                  ${cell.tile ? 'bg-white shadow-inner' : ''}
-                  ${pendingPlacement ? 'ring-2 ring-green-500' : ''}
-                  ${onCellClick ? 'cursor-pointer hover:scale-105' : 'cursor-default'}
+                  ${onCellClick ? 'cursor-pointer hover:brightness-95' : 'cursor-default'}
                 `}
-                style={{
-                  aspectRatio: '1/1'
-                }}
+                style={{ aspectRatio: '1/1' }}
               >
                 {displayTile ? (
-                  <div className={`w-full h-full flex items-center justify-center
-                               rounded shadow-inner border
-                               ${pendingPlacement
-                                 ? 'bg-gradient-to-br from-green-100 to-green-200 border-green-400'
-                                 : 'bg-gradient-to-br from-amber-100 to-amber-200 border-amber-300'}`}>
-                    <span className="text-lg font-bold text-amber-900 select-none"
-                          style={{ fontSize: 'clamp(0.5rem, 2.5vw, 1rem)' }}>
+                  <div
+                    className={`w-[92%] h-[92%] flex items-center justify-center rounded-[3px] border shadow-sm
+                      ${pendingPlacement
+                        ? 'bg-accent border-accent-foreground/50 ring-1 ring-accent-foreground/40'
+                        : 'bg-[#fffdf6] border-foreground/30'}`}
+                  >
+                    <span
+                      className="font-bold text-foreground select-none leading-none"
+                      style={{ fontSize: 'clamp(0.5rem, 2.4vw, 1rem)' }}
+                    >
                       {displayTile.char}
                     </span>
-                    <span className="absolute bottom-0.5 right-1 text-xs font-bold text-amber-700"
-                          style={{ fontSize: 'clamp(0.3rem, 1.5vw, 0.5rem)' }}>
+                    <span
+                      className="absolute bottom-0 right-0.5 font-note text-muted-foreground leading-none"
+                      style={{ fontSize: 'clamp(0.3rem, 1.4vw, 0.55rem)' }}
+                    >
                       {displayTile.points}
                     </span>
                   </div>
                 ) : (
-                  <>{getBonusDisplay(cell)}</>
+                  getBonusDisplay(cell)
                 )}
               </button>
             );
@@ -118,27 +114,19 @@ const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
       </div>
 
       {/* Legend */}
-      <div className="mt-4 flex flex-wrap gap-3 justify-center text-xs">
-        <div className="flex items-center gap-1">
-          <div className="w-4 h-4 bg-blue-50 border border-blue-200 rounded"></div>
-          <span className="text-blue-700 font-medium">Double Letter</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="w-4 h-4 bg-green-50 border border-green-200 rounded"></div>
-          <span className="text-green-700 font-medium">Triple Letter</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="w-4 h-4 bg-rose-50 border border-rose-200 rounded"></div>
-          <span className="text-rose-700 font-medium">Double Word</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="w-4 h-4 bg-orange-50 border border-orange-200 rounded"></div>
-          <span className="text-orange-700 font-medium">Triple Word</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="w-4 h-4 bg-amber-50 border border-amber-300 rounded"></div>
-          <span className="text-amber-700 font-medium">Center (★)</span>
-        </div>
+      <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 justify-center font-note text-xs text-muted-foreground">
+        {([
+          ['bg-sky-100/70', 'Double letter'],
+          ['bg-emerald-100/70', 'Triple letter'],
+          ['bg-rose-100/70', 'Double word'],
+          ['bg-orange-100/70', 'Triple word'],
+          ['bg-amber-100/80', 'Center ★'],
+        ] as const).map(([bg, label]) => (
+          <div key={label} className="flex items-center gap-1">
+            <div className={`w-3.5 h-3.5 ${bg} rounded-sm border border-border/60`}></div>
+            <span>{label}</span>
+          </div>
+        ))}
       </div>
     </div>
   );

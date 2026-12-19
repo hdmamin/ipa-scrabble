@@ -12,6 +12,14 @@ interface TileRackProps {
   playedTileIds?: string[];
 }
 
+// Tile-type dot colors, kept functional but softened for the paper theme.
+const DOT: Record<string, string> = {
+  consonant: 'bg-sky-600/70',
+  vowel: 'bg-emerald-600/70',
+  affricate: 'bg-violet-600/70',
+  modifier: 'bg-amber-600/70',
+};
+
 const TileRack: React.FC<TileRackProps> = ({
   tiles,
   selectedTile,
@@ -21,9 +29,11 @@ const TileRack: React.FC<TileRackProps> = ({
 }) => {
   const played = new Set(playedTileIds);
   return (
-    <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-lg p-4 shadow-md">
-      <h3 className="text-sm font-semibold text-amber-900 mb-3 text-center">
-        Your Tiles ({tiles.length - played.size})
+    <div data-testid="tile-rack" className="relative bg-card rounded-lg p-4 shadow-md border border-border">
+      {/* a bit of tape holding the rack card down */}
+      <div className="tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-5 rounded-[2px]" />
+      <h3 className="font-hand text-2xl font-bold text-foreground mb-3 text-center leading-none">
+        Your Tiles <span className="text-muted-foreground">({tiles.length - played.size})</span>
       </h3>
       <div className="flex flex-wrap gap-2 justify-center min-h-[60px]">
         {tiles.map((tile, index) => (
@@ -34,75 +44,59 @@ const TileRack: React.FC<TileRackProps> = ({
             className={`
               relative w-12 h-14 sm:w-14 sm:h-16
               flex-shrink-0
-              rounded-lg shadow-md border-2
+              rounded-md shadow-sm border-2
               flex flex-col items-center justify-center
               transition-all duration-200
+              bg-[#fffdf6]
               ${played.has(tile.id)
-                ? 'opacity-35 grayscale border-amber-300 cursor-not-allowed'
+                ? 'opacity-35 grayscale border-border cursor-not-allowed'
                 : selectedTile?.id === tile.id
-                  ? 'ring-4 ring-green-500 ring-offset-2 scale-110 border-green-600'
-                  : 'border-amber-400 hover:scale-105 hover:shadow-lg'
+                  ? 'ring-2 ring-accent-foreground/60 scale-110 border-accent-foreground/70 bg-accent'
+                  : 'border-foreground/25 hover:scale-105 hover:shadow-md hover:border-foreground/40'
               }
               ${!isCurrentPlayerTurn && !played.has(tile.id) ? 'opacity-60 cursor-not-allowed' : ''}
               ${played.has(tile.id) || !isCurrentPlayerTurn ? '' : 'cursor-pointer'}
-              bg-gradient-to-br from-amber-100 to-amber-200
             `}
           >
             {/* Tile character */}
-            <span className="text-2xl font-bold text-amber-900 leading-none">
+            <span className="text-2xl font-bold text-foreground leading-none">
               {tile.char}
             </span>
 
             {/* Played-in-this-attempt marker */}
             {played.has(tile.id) && (
-              <span className="absolute inset-0 flex items-center justify-center text-amber-900/70 text-3xl font-light">
+              <span className="absolute inset-0 flex items-center justify-center text-foreground/60 text-3xl font-light">
                 ×
               </span>
             )}
 
             {/* Points */}
-            <span className="absolute bottom-1 right-1 text-xs font-bold text-amber-700">
+            <span className="absolute bottom-0.5 right-1 text-[11px] font-note text-muted-foreground leading-none">
               {tile.points}
             </span>
 
             {/* Type indicator */}
             <div className="absolute top-1 left-1">
-              <div className={`
-                w-2 h-2 rounded-full
-                ${tile.type === 'consonant' ? 'bg-blue-500' : ''}
-                ${tile.type === 'vowel' ? 'bg-green-500' : ''}
-                ${tile.type === 'affricate' ? 'bg-purple-500' : ''}
-                ${tile.type === 'modifier' ? 'bg-orange-500' : ''}
-              `} />
+              <div className={`w-2 h-2 rounded-full ${DOT[tile.type] ?? 'bg-muted-foreground/50'}`} />
             </div>
           </button>
         ))}
 
         {tiles.length === 0 && (
-          <div className="text-amber-600 text-sm italic py-4">
+          <div className="text-muted-foreground font-note text-sm italic py-4">
             No tiles in rack
           </div>
         )}
       </div>
 
       {/* Tile type legend */}
-      <div className="mt-3 flex flex-wrap gap-2 justify-center text-xs">
-        <div className="flex items-center gap-1">
-          <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-          <span className="text-amber-800">Consonant</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="w-2 h-2 rounded-full bg-green-500"></div>
-          <span className="text-amber-800">Vowel</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="w-2 h-2 rounded-full bg-purple-500"></div>
-          <span className="text-amber-800">Affricate</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="w-2 h-2 rounded-full bg-orange-500"></div>
-          <span className="text-amber-800">Modifier</span>
-        </div>
+      <div className="mt-3 pt-3 border-t border-dashed border-border flex flex-wrap gap-x-3 gap-y-1 justify-center font-note text-xs text-muted-foreground">
+        {(['consonant', 'vowel', 'affricate', 'modifier'] as const).map((type) => (
+          <div key={type} className="flex items-center gap-1">
+            <div className={`w-2 h-2 rounded-full ${DOT[type]}`} />
+            <span className="capitalize">{type}</span>
+          </div>
+        ))}
       </div>
     </div>
   );

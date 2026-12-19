@@ -26,11 +26,11 @@ const StatCard: React.FC<{
   icon: React.ReactNode;
   description?: string;
 }> = ({ title, value, icon, description }) => (
-  <div className="flex items-center gap-3 p-3 bg-gradient-to-br from-slate-50 to-slate-100 rounded-lg">
+  <div className="flex items-center gap-3 p-3 bg-muted/50 border border-border/60 rounded-lg">
     <div className="text-2xl">{icon}</div>
     <div className="flex-1">
       <div className="text-xs text-muted-foreground uppercase font-medium">{title}</div>
-      <div className="text-xl font-bold text-slate-900">{value}</div>
+      <div className="text-xl font-bold text-foreground">{value}</div>
       {description && (
         <div className="text-xs text-muted-foreground">{description}</div>
       )}
@@ -94,7 +94,7 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
   return (
     <Card className="w-full">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle className="flex items-center gap-2 font-hand text-2xl font-bold">
           <BookOpen className="w-5 h-5" />
           Linguistics Game Stats
         </CardTitle>
@@ -106,42 +106,42 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
             Fun Facts & Achievements
           </h3>
           <div className="space-y-2">
-            <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg border border-blue-200">
+            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
               <Award className="w-4 h-4 text-blue-600" />
               <span className="text-sm">
                 <strong>Fricative Fanatic:</strong> {fricativeLeader.playerName} ({fricativeLeader.stats.totalFricatives})
               </span>
             </div>
 
-            <div className="flex items-center gap-2 p-2 bg-green-50 rounded-lg border border-green-200">
+            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
               <Zap className="w-4 h-4 text-green-600" />
               <span className="text-sm">
                 <strong>Plosive Powerhouse:</strong> {plosiveLeader.playerName} ({plosiveLeader.stats.totalPlosives})
               </span>
             </div>
 
-            <div className="flex items-center gap-2 p-2 bg-purple-50 rounded-lg border border-purple-200">
+            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
               <Target className="w-4 h-4 text-purple-600" />
               <span className="text-sm">
                 <strong>Nasal Navigator:</strong> {nasalLeader.playerName} ({nasalLeader.stats.totalNasals})
               </span>
             </div>
 
-            <div className="flex items-center gap-2 p-2 bg-amber-50 rounded-lg border border-amber-200">
+            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
               <Trophy className="w-4 h-4 text-amber-600" />
               <span className="text-sm">
                 <strong>Vowel Virtuoso:</strong> {vowelLeader.playerName} ({vowelLeader.stats.totalVowels})
               </span>
             </div>
 
-            <div className="flex items-center gap-2 p-2 bg-rose-50 rounded-lg border border-rose-200">
+            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
               <Award className="w-4 h-4 text-rose-600" />
               <span className="text-sm">
                 <strong>Affricate Ace:</strong> {affricateLeader.playerName} ({affricateLeader.stats.totalAffricates})
               </span>
             </div>
 
-            <div className="flex items-center gap-2 p-2 bg-cyan-50 rounded-lg border border-cyan-200">
+            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
               <BookOpen className="w-4 h-4 text-cyan-600" />
               <span className="text-sm">
                 <strong>Phoneme Diversity:</strong> {diversityLeader.playerName} ({diversityLeader.stats.uniquePhonemes} unique phonemes)
@@ -158,7 +158,7 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
           <ScrollArea className="h-96 w-full">
             <div className="space-y-4">
               {playerStats.map((player, index) => (
-                <div key={index} className="p-4 bg-gradient-to-br from-slate-50 to-slate-100 rounded-lg">
+                <div key={index} className="p-4 bg-muted/50 border border-border/60 rounded-lg">
                   <h4 className="font-bold text-lg mb-3">{player.playerName}</h4>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -206,12 +206,12 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
 
                   {/* Most Used Phoneme */}
                   {player.stats.mostUsedPhoneme && (
-                    <div className="mt-3 p-3 bg-white rounded-lg border">
+                    <div className="mt-3 p-3 bg-card rounded-lg border border-border">
                       <div className="text-xs text-muted-foreground uppercase font-medium mb-1">
                         Most Used Phoneme
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-3xl font-bold text-amber-900">
+                        <span className="text-3xl font-bold text-foreground">
                           {player.stats.mostUsedPhoneme.phoneme}
                         </span>
                         <Badge variant="secondary">
@@ -227,7 +227,7 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
         </div>
 
         {/* Fun Linguistics Facts */}
-        <div className="p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg">
+        <div className="p-4 bg-accent/25 border border-dashed border-border rounded-lg">
           <h3 className="text-sm font-semibold text-muted-foreground uppercase mb-2">
             Did You Know?
           </h3>

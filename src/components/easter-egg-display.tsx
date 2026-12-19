@@ -3,28 +3,12 @@
 import React, { useEffect, useState } from 'react';
 import { EasterEggTrigger } from '@/lib/engine';
 import { motion, AnimatePresence } from 'framer-motion';
+import Wug from '@/components/wug';
 
 interface EasterEggDisplayProps {
   easterEgg: EasterEggTrigger;
   onComplete: () => void;
 }
-
-const Wug: React.FC<{ style?: React.CSSProperties }> = ({ style }) => (
-  <motion.div
-    style={{
-      ...style,
-      fontSize: '24px',
-      position: 'absolute',
-      userSelect: 'none',
-      pointerEvents: 'none'
-    }}
-    initial={{ opacity: 0, scale: 0 }}
-    animate={{ opacity: 1, scale: 1 }}
-    transition={{ duration: 0.5 }}
-  >
-    🐛
-  </motion.div>
-);
 
 const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComplete }) => {
   const [wugs, setWugs] = useState<Array<{ id: number; x: number; y: number; delay: number }>>([]);
@@ -69,11 +53,10 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
               }}
               style={{
                 position: 'absolute',
-                left: `${wug.x}%`,
-                fontSize: '40px'
+                left: `${wug.x}%`
               }}
             >
-              🐛
+              <Wug className="w-10 h-10" />
             </motion.div>
           ))}
         </AnimatePresence>
@@ -84,10 +67,14 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
           exit={{ opacity: 0, scale: 0 }}
           className="fixed inset-0 flex items-center justify-center pointer-events-none z-50"
         >
-          <div className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-8 py-4 rounded-lg shadow-2xl">
-            <h2 className="text-3xl font-bold mb-2">🐛 THE WUG TEST! 🐛</h2>
-            <p className="text-lg">Jean Berko Gleason would be so proud!</p>
-            <p className="text-sm mt-2 opacity-80">
+          <div className="bg-card text-foreground px-8 py-5 rounded-lg shadow-2xl border-2 border-foreground/15 text-center -rotate-1">
+            <div className="flex items-center justify-center gap-3 mb-2">
+              <Wug className="w-10 h-10" />
+              <h2 className="font-hand text-4xl font-bold">THE WUG TEST!</h2>
+              <Wug className="w-10 h-10" />
+            </div>
+            <p className="font-note text-lg text-muted-foreground">Jean Berko Gleason would be so proud!</p>
+            <p className="font-note text-sm mt-2 text-muted-foreground">
               Words: {easterEgg.englishWords.join(', ')}
             </p>
           </div>

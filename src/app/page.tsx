@@ -27,6 +27,7 @@ import {
   HelpCircle,
   UserPlus,
   X,
+  LogOut,
 } from 'lucide-react';
 import { GameState, IPATile, createEmptyGame } from '@/lib/game-types';
 import { LINGUIST_NAMES, LINGUISTICS_FACTS } from '@/lib/ipa-tiles';
@@ -792,6 +793,20 @@ export default function IPA_ScrabbleGame() {
   }, []);
   backToLobbyRef.current = backToLobby;
 
+  // Shared "leave game" handler (logo click + the explicit Leave button).
+  // Confirms first mid-game, since the host is the authority and leaving
+  // forfeits the game for both players.
+  const handleLeaveGame = useCallback(() => {
+    if (
+      gamePhase === 'playing' &&
+      !gameState.gameOver &&
+      !window.confirm('Leave this game and return to the lobby? The game will be lost for both players.')
+    ) {
+      return;
+    }
+    backToLobby();
+  }, [gamePhase, gameState.gameOver, backToLobby]);
+
   // ------------------------------------------------------------- invite sharing
 
   const inviteLink =
@@ -852,13 +867,16 @@ export default function IPA_ScrabbleGame() {
     const iWon = gameState.winner?.id === myNetId;
 
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-4">
+      <div className="min-h-screen p-4">
         <Toaster />
         <div className="max-w-4xl mx-auto">
-          <h1 className="text-4xl font-bold text-center mb-4 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+          <div className="text-center mb-2">
+            <Wug className={`w-28 h-28 mx-auto ${iWon ? 'animate-bounce' : ''}`} />
+          </div>
+          <h1 className="font-hand text-5xl font-bold text-center mb-3 text-foreground">
             Game Over!
           </h1>
-          <div className="text-center mb-8 text-2xl font-bold">
+          <div className="text-center mb-8 text-3xl font-hand font-bold text-foreground">
             {isTie ? (
               "🤝 It's a tie!"
             ) : iWon ? (
@@ -883,7 +901,7 @@ export default function IPA_ScrabbleGame() {
             }))}
           />
           <div className="flex justify-center mt-8">
-            <Button onClick={backToLobby} size="lg">
+            <Button onClick={backToLobby} size="lg" className="font-note">
               Back to Lobby
             </Button>
           </div>
@@ -897,7 +915,7 @@ export default function IPA_ScrabbleGame() {
   const waitingForOpponent = !gameState.gameStarted;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Toaster />
 
       <AnimatePresence>
@@ -910,16 +928,7 @@ export default function IPA_ScrabbleGame() {
       <header className="bg-background/80 backdrop-blur border-b sticky top-0 z-10">
         <div className="container mx-auto px-4 py-3 flex justify-between items-center">
           <button
-            onClick={() => {
-              if (
-                gamePhase === 'playing' &&
-                !gameState.gameOver &&
-                !window.confirm('Leave this game and return to the lobby? The game will be lost for both players.')
-              ) {
-                return;
-              }
-              backToLobby();
-            }}
+            onClick={handleLeaveGame}
             className="flex items-center gap-2 group"
             title="Back to lobby"
           >
@@ -951,6 +960,15 @@ export default function IPA_ScrabbleGame() {
             >
               <UserPlus className="w-4 h-4 sm:mr-1.5" />
               <span className="hidden sm:inline">Invite</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleLeaveGame}
+              title="Leave game and return to the lobby"
+            >
+              <LogOut className="w-4 h-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Leave</span>
             </Button>
             <Badge variant={peerConnected ? 'default' : 'destructive'}>
               {peerConnected ? 'Connected' : opponentLeft ? 'Opponent left' : 'Connecting…'}
@@ -1045,7 +1063,21 @@ export default function IPA_ScrabbleGame() {
 
           {/* Center Panel: Board */}
           <div className="lg:col-span-2 order-1 lg:order-2">
-            <div className="bg-white rounded-lg shadow-lg p-4 relative">
+            {/* Turn clarity: a highlighted strip so it's never ambiguous whose
+                turn it is — including "You go again!" when the current player
+                also made the last move (e.g. the opponent's challenge failed). */}
+            {isMyTurn && (
+              <div className="mb-3 flex justify-center">
+                <div className="ink-border bg-accent text-accent-foreground font-hand text-xl font-bold px-5 py-1 -rotate-1 shadow-sm">
+                  {gameState.moveHistory.length > 0 &&
+                  gameState.moveHistory[gameState.moveHistory.length - 1]
+                    .playerIndex === gameState.currentPlayerIndex
+                    ? 'You go again!'
+                    : 'Your turn'}
+                </div>
+              </div>
+            )}
+            <div className="bg-card rounded-lg shadow-lg p-4 relative border border-border">
               {waitingForOpponent ? (
                 <WaitingForOpponent
                   inviteCode={inviteCode}
@@ -1059,6 +1091,7 @@ export default function IPA_ScrabbleGame() {
                   fbConnected={fbConnected}
                   connStats={connStats}
                   canShare={canShare}
+                  onCancel={handleLeaveGame}
                 />
               ) : (
                 <ScrabbleBoard
@@ -1076,7 +1109,7 @@ export default function IPA_ScrabbleGame() {
               )}
 
               {opponentLeft && (
-                <div className="absolute inset-0 bg-white/90 flex flex-col items-center justify-center rounded-lg p-4">
+                <div className="absolute inset-0 bg-background/90 flex flex-col items-center justify-center rounded-lg p-4">
                   <XCircle className="w-12 h-12 text-destructive mb-4" />
                   <p className="text-lg font-semibold mb-2">Your opponent disconnected</p>
                   <p className="text-sm text-muted-foreground mb-4 text-center max-w-sm">
@@ -1139,12 +1172,12 @@ export default function IPA_ScrabbleGame() {
                 {selectedTile && (
                   <Card className="mt-4">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-sm">Selected Tile</CardTitle>
+                      <CardTitle className="font-hand text-xl font-bold">Selected Tile</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-3xl font-bold text-amber-900">
+                          <span className="text-3xl font-bold text-foreground">
                             {selectedTile.char}
                           </span>
                           <Badge variant="secondary">{selectedTile.points} pts</Badge>
@@ -1179,7 +1212,8 @@ const WaitingForOpponent: React.FC<{
   fbConnected: boolean;
   connStats: { sent: number; received: number; dropped: number; decryptFailures: number };
   canShare: boolean;
-}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, peersOnline, fbConnected, connStats, canShare }) => {
+  onCancel: () => void;
+}> = ({ inviteCode, inviteLink, copied, onCopy, onShare, isHost, peerFound, peersOnline, fbConnected, connStats, canShare, onCancel }) => {
   const statusLine = peerFound
     ? 'Opponent found — syncing game state…'
     : fbConnected
@@ -1195,13 +1229,16 @@ const WaitingForOpponent: React.FC<{
     return (
       <div className="text-center py-12">
         <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-muted-foreground" />
-        <p className="text-muted-foreground">Looking for the game…</p>
+        <p className="font-hand text-2xl font-bold text-foreground">Looking for the game…</p>
         <p className="text-xs text-muted-foreground mt-2">{statusLine}</p>
         <p className="text-[10px] text-muted-foreground/60 mt-1 font-mono">{diagLine}</p>
         <p className="text-xs text-muted-foreground mt-2">
           Make sure your friend has hosted with code{' '}
           <span className="font-mono font-semibold">{inviteCode}</span>
         </p>
+        <Button onClick={onCancel} variant="ghost" size="sm" className="mt-4 font-note">
+          Cancel — back to lobby
+        </Button>
       </div>
     );
   }
@@ -1209,7 +1246,7 @@ const WaitingForOpponent: React.FC<{
   return (
     <div className="text-center py-8 space-y-4">
       <Loader2 className="w-10 h-10 animate-spin mx-auto text-muted-foreground" />
-      <p className="font-semibold">Waiting for player 2 to join…</p>
+      <p className="font-hand text-3xl font-bold text-foreground">Waiting for player 2 to join…</p>
       <p className="text-xs text-muted-foreground">{statusLine}</p>
       <p className="text-[10px] text-muted-foreground/60 font-mono">{diagLine}</p>
       <Alert className="text-left">
@@ -1231,12 +1268,17 @@ const WaitingForOpponent: React.FC<{
           </Button>
         )}
       </div>
-      <div className="p-3 bg-blue-50 rounded-lg border border-blue-200 max-w-md mx-auto">
-        <p className="text-xs text-blue-700 break-all font-mono">{inviteLink}</p>
+      <div className="p-3 bg-muted/60 rounded-lg border border-dashed border-border max-w-md mx-auto">
+        <p className="text-xs text-muted-foreground break-all font-mono">{inviteLink}</p>
       </div>
       <p className="text-sm text-muted-foreground">
-        Or share the code: <span className="font-mono font-semibold">{inviteCode}</span>
+        Or share the code: <span className="font-mono font-semibold text-foreground">{inviteCode}</span>
       </p>
+      <div>
+        <Button onClick={onCancel} variant="ghost" size="sm" className="font-note text-muted-foreground">
+          Cancel hosting — back to lobby
+        </Button>
+      </div>
     </div>
   );
 };

@@ -26,7 +26,7 @@ const HowToPlay: React.FC<HowToPlayProps> = ({ open, onClose }) => {
       >
         <CardContent className="p-6 space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+            <h2 className="font-hand text-3xl font-bold text-foreground">
               How to Play
             </h2>
             <Button variant="ghost" size="icon" onClick={onClose}>
@@ -125,7 +125,7 @@ const HowToPlay: React.FC<HowToPlayProps> = ({ open, onClose }) => {
                     {ex.tiles.map((t, i) => (
                       <span
                         key={i}
-                        className="w-7 h-8 flex items-center justify-center rounded bg-gradient-to-br from-amber-100 to-amber-200 border border-amber-300 font-bold text-amber-900 text-sm"
+                        className="w-7 h-8 flex items-center justify-center rounded bg-[#fffdf6] border border-foreground/30 shadow-sm font-bold text-foreground text-sm"
                       >
                         {t}
                       </span>
@@ -145,7 +145,7 @@ const HowToPlay: React.FC<HowToPlayProps> = ({ open, onClose }) => {
                   key={tile.char}
                   className="flex items-center gap-2 bg-muted/40 rounded-lg px-2 py-1.5"
                 >
-                  <span className="w-8 h-9 flex items-center justify-center rounded bg-gradient-to-br from-amber-100 to-amber-200 border border-amber-300 font-bold text-amber-900 shrink-0">
+                  <span className="w-8 h-9 flex items-center justify-center rounded bg-[#fffdf6] border border-foreground/30 shadow-sm font-bold text-foreground shrink-0">
                     {tile.char}
                   </span>
                   <div className="min-w-0">

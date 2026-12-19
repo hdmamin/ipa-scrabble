@@ -117,7 +117,7 @@ async function main() {
     // Host plays the first move: find tiles in rack, click center, place word.
     // The rack is random, so instead of spelling a real word we verify the
     // interaction plumbing: select a tile, click center, undo, replay.
-    const rackTiles = hostPage.locator('div.bg-gradient-to-br.from-amber-50 button');
+    const rackTiles = hostPage.locator('[data-testid="tile-rack"] button');
     const rackCount = await rackTiles.count();
     check('host rack has 7 tiles', rackCount === 7, rackCount);
 
@@ -181,7 +181,7 @@ async function main() {
     const dict = JSON.parse(
       fs.readFileSync(path.join(OUT, 'data', 'cmudict-ipa.json'), 'utf-8')
     );
-    const guestRackLoc = guestPage.locator('div.bg-gradient-to-br.from-amber-50 button');
+    const guestRackLoc = guestPage.locator('[data-testid="tile-rack"] button');
     const rackChars: string[] = [];
     const rackN = await guestRackLoc.count();
     for (let i = 0; i < rackN; i++) {
@@ -289,7 +289,7 @@ async function main() {
     // mover's rack (>7, standard Scrabble — self-corrects on the next move),
     // so the post-challenge rack size is not necessarily 7.
     const rackBefore = await guestPage
-      .locator('div.bg-gradient-to-br.from-amber-50 button')
+      .locator('[data-testid="tile-rack"] button')
       .count();
     await guestPage.reload();
     await guestPage.waitForSelector('text=Your Tiles', { timeout: 45000 });
@@ -300,7 +300,7 @@ async function main() {
     check('host sees guest reconnected', true);
 
     // Guest rack should be intact across the refresh (same size as before).
-    const guestRack = await guestPage.locator('div.bg-gradient-to-br.from-amber-50 button').count();
+    const guestRack = await guestPage.locator('[data-testid="tile-rack"] button').count();
     check('guest rack intact after rejoin', guestRack === rackBefore && guestRack >= 7, {
       rackBefore,
       guestRack,
