@@ -330,6 +330,11 @@ async function main() {
       ['hike', 'hˈaɪk', 'hike'],
       ['wug', 'wʌg', 'wug'],
       ['chomsky', 'tʃˈɑmski', 'chomsky'],
+      // The actual affricate TILES carry a tie-bar (t͡ʃ d͡ʒ t͡s d͡z); these must
+      // validate identically to the separate-tile spellings above.
+      ['job (tie-bar tile d͡ʒ)', 'd͡ʒˈɑb', 'job'],
+      ['cheese (tie-bar tile t͡ʃ)', 't͡ʃˈiz', 'cheese'],
+      ['kids (tie-bar tile d͡z)', 'kɪd͡z', 'kids'],
     ];
     for (const [label, ipa, expectWord] of cases) {
       const words = await wv.validateIPAWord(ipa);
