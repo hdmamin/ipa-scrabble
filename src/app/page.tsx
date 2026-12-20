@@ -788,8 +788,8 @@ export default function IPA_ScrabbleGame() {
   const handleEasterEggComplete = useCallback(() => setEasterEgg(null), []);
 
   // Dev/test trigger: ?egg=<name> previews an easter egg so the animation can
-  // be checked without actually playing the word. Supported: wug, chomsky,
-  // piaget. Fires once per screen (lobby / playing) while the param is present.
+  // be checked without actually playing the word. Supported: wug, chomsky.
+  // Fires once per screen (lobby / playing) while the param is present.
   const eggPreviewPhaseRef = useRef<string | null>(null);
   useEffect(() => {
     const egg = new URLSearchParams(window.location.search).get('egg');
@@ -799,7 +799,6 @@ export default function IPA_ScrabbleGame() {
     const previews: Record<string, EasterEggTrigger> = {
       wug: { type: 'wug-rain', words: ['wʌg'], englishWords: ['wug'] },
       chomsky: { type: 'chomsky-reaction', words: ['tʃˈɑmski'], englishWords: ['chomsky'] },
-      piaget: { type: 'cognitive-fireworks', words: ['piəʒeɪ'], englishWords: ['piaget'] },
     };
     const trigger = previews[egg];
     if (!trigger) return;

@@ -23,7 +23,7 @@ export interface MoveRecord {
 }
 
 export interface EasterEggTrigger {
-  type: 'wug-rain' | 'chomsky-reaction' | 'cognitive-fireworks';
+  type: 'wug-rain' | 'chomsky-reaction';
   words: string[];
   englishWords: string[];
 }
@@ -302,11 +302,9 @@ function checkForEasterEggs(
   if (all.some((w) => w.includes('chomsky'))) {
     return { type: 'chomsky-reaction', words: ipaWords, englishWords };
   }
-  if (all.some((w) => w.includes('piaget'))) {
-    return { type: 'cognitive-fireworks', words: ipaWords, englishWords };
-  }
-  // (hjelmslev / saussure eggs removed — those names aren't in the
-  // CMUdict-derived dictionary, so they could never be triggered.)
+  // (Removed eggs: hjelmslev/saussure — those names aren't in the
+  // CMUdict-derived dictionary, so they could never trigger; piaget — he
+  // was a developmental psychologist, not a linguist.)
 
   return undefined;
 }

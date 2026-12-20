@@ -107,51 +107,6 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
     );
   }
 
-  if (easterEgg.type === 'cognitive-fireworks') {
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none"
-      >
-        {Array.from({ length: 10 }).map((_, i) => (
-          <motion.div
-            key={i}
-            initial={{ scale: 0, opacity: 1 }}
-            animate={{
-              scale: [0, 2, 3],
-              opacity: [1, 0.5, 0]
-            }}
-            transition={{
-              duration: 2,
-              delay: i * 0.1,
-              ease: 'easeOut'
-            }}
-            style={{
-              position: 'absolute',
-              left: `${30 + Math.random() * 40}%`,
-              top: `${30 + Math.random() * 40}%`,
-              background: `hsl(${i * 36}, 70%, 60%)`
-            }}
-            className="w-32 h-32 rounded-full"
-          />
-        ))}
-
-        <motion.div
-          initial={{ opacity: 0, y: 50 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-card text-foreground px-8 py-4 rounded-lg shadow-2xl z-10 border-2 border-foreground/15"
-        >
-          <h2 className="font-hand text-3xl font-bold mb-2">🎭 Cognitive Development!</h2>
-          <p className="text-muted-foreground">
-            Jean Piaget would celebrate this milestone in linguistic understanding!
-          </p>
-        </motion.div>
-      </motion.div>
-    );
-  }
-
   return null;
 };
 
