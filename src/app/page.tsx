@@ -10,6 +10,7 @@ import HowToPlay from '@/components/how-to-play';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import Modal from '@/components/ui/modal';
 import Logo from '@/components/logo';
+import ScoreTrajectory from '@/components/score-trajectory';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -916,6 +917,12 @@ export default function IPA_ScrabbleGame() {
             ) : (
               `${gameState.winner?.name} wins!`
             )}
+          </div>
+          <div className="mb-8">
+            <h3 className="font-hand text-2xl font-bold text-center mb-3 text-foreground">
+              The Score Race
+            </h3>
+            <ScoreTrajectory players={gameState.players} moveHistory={gameState.moveHistory} />
           </div>
           <GameStatsPanel
             highlights={highlights}
