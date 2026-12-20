@@ -61,16 +61,19 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
           ))}
         </AnimatePresence>
 
-        {/* Bonus flash — pops in as the rain begins to explain the points,
-            then fades so the rainfall takes over */}
+        {/* Bonus flash — a prominent centered "stamp" card that pops in as the
+            rain begins (so the +bonus is never missed), holds, then fades */}
         <motion.div
-          initial={{ opacity: 0, scale: 0.3 }}
-          animate={{ opacity: [0, 1, 1, 0], scale: [0.3, 1.15, 1, 1] }}
-          transition={{ duration: 2.8, times: [0, 0.1, 0.7, 1], ease: 'easeOut' }}
+          initial={{ opacity: 0, scale: 0.2 }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [0.2, 1.15, 1, 1] }}
+          transition={{ duration: 3.4, times: [0, 0.1, 0.8, 1], ease: 'easeOut' }}
           className="absolute inset-0 flex items-center justify-center"
         >
-          <div className="font-hand text-6xl sm:text-8xl font-bold text-red-600 [text-shadow:0_2px_14px_rgba(0,0,0,0.25)]">
-            wug bonus: +{WUG_BONUS}
+          <div className="bg-card/95 border-4 border-red-600 rounded-2xl px-10 sm:px-14 py-5 sm:py-7 shadow-2xl text-center -rotate-2">
+            <div className="font-note text-lg sm:text-xl text-muted-foreground">wug bonus!</div>
+            <div className="font-hand text-7xl sm:text-8xl font-bold text-red-600 leading-none">
+              +{WUG_BONUS}
+            </div>
           </div>
         </motion.div>
       </div>
