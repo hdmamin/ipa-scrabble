@@ -309,8 +309,8 @@ async function main() {
       { row: 7, col: 8, tileId: g.id },
     ]);
     check('wug move accepted', r.ok, r);
-    // w(2)+ʌ(2)+g(3) = 7, doubled by the center star = 14, + the 50 wug bonus
-    check('wug bonus applied (7×2 center + 50 = 64)', r.score === 64, r.score);
+    // w(2)+ʌ(2)+g(3) = 7, doubled by the center star = 14, + the 25 wug bonus
+    check('wug bonus applied (7×2 center + 25 = 39)', r.score === 39, r.score);
     check('wug easter egg triggered', r.easterEgg?.type === 'wug-rain', r.easterEgg);
   }
 

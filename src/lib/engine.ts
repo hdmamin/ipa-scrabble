@@ -72,8 +72,9 @@ export interface MoveOutcome {
 const CENTER = { row: 7, col: 7 };
 const BINGO_BONUS = 50;
 // Playing the famous wug-test word ("wug") earns this bonus on top of the
-// word's own points — a big reward, but not game-ending.
-const WUG_BONUS = 50;
+// word's own points — a big reward, but not game-ending. Exported so the
+// easter-egg flash can display the exact value.
+export const WUG_BONUS = 25;
 const RACK_SIZE = 7;
 
 // ---------------------------------------------------------------- lifecycle

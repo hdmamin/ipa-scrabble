@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { EasterEggTrigger } from '@/lib/engine';
+import { EasterEggTrigger, WUG_BONUS } from '@/lib/engine';
 import { motion, AnimatePresence } from 'framer-motion';
 import Wug from '@/components/wug';
 
@@ -60,6 +60,19 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
             </motion.div>
           ))}
         </AnimatePresence>
+
+        {/* Bonus flash — pops in as the rain begins to explain the points,
+            then fades so the rainfall takes over */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.3 }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [0.3, 1.15, 1, 1] }}
+          transition={{ duration: 2.8, times: [0, 0.1, 0.7, 1], ease: 'easeOut' }}
+          className="absolute inset-0 flex items-center justify-center"
+        >
+          <div className="font-hand text-6xl sm:text-8xl font-bold text-red-600 [text-shadow:0_2px_14px_rgba(0,0,0,0.25)]">
+            wug bonus: +{WUG_BONUS}
+          </div>
+        </motion.div>
       </div>
     );
   }
