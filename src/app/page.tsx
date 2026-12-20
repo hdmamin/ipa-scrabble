@@ -787,17 +787,24 @@ export default function IPA_ScrabbleGame() {
 
   const handleEasterEggComplete = useCallback(() => setEasterEgg(null), []);
 
-  // Dev/test trigger: ?egg=wug previews the wug-rain easter egg so the
-  // animation can be checked without drawing the exact w-ʌ-g tiles. Fires
-  // once per screen (lobby / playing) while the param is present.
+  // Dev/test trigger: ?egg=<name> previews an easter egg so the animation can
+  // be checked without actually playing the word. Supported: wug, chomsky,
+  // piaget. Fires once per screen (lobby / playing) while the param is present.
   const eggPreviewPhaseRef = useRef<string | null>(null);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('egg') !== 'wug') return;
+    const egg = new URLSearchParams(window.location.search).get('egg');
+    if (!egg) return;
     if (gamePhase !== 'lobby' && gamePhase !== 'playing') return;
     if (eggPreviewPhaseRef.current === gamePhase) return;
+    const previews: Record<string, EasterEggTrigger> = {
+      wug: { type: 'wug-rain', words: ['wʌg'], englishWords: ['wug'] },
+      chomsky: { type: 'chomsky-reaction', words: ['tʃˈɑmski'], englishWords: ['chomsky'] },
+      piaget: { type: 'cognitive-fireworks', words: ['piəʒeɪ'], englishWords: ['piaget'] },
+    };
+    const trigger = previews[egg];
+    if (!trigger) return;
     eggPreviewPhaseRef.current = gamePhase;
-    setEasterEgg({ type: 'wug-rain', words: ['wʌg'], englishWords: ['wug'] });
+    setEasterEgg(trigger);
   }, [gamePhase]);
 
   const backToLobby = useCallback(() => {
