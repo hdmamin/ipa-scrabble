@@ -132,35 +132,6 @@ export const LINGUIST_NAMES = [
   'larson', 'haegeman', 'radford', 'chomsky-lasnik', 'may'
 ];
 
-// Easter egg words (tile-spellable IPA; matched via dictionary English words)
-export const EASTER_EGG_WORDS = {
-  'wʌg': {
-    name: 'wug',
-    description: 'The famous wug test! Jean Berko Gleason would be proud.',
-    effect: 'wug-rain'
-  },
-  't͡ʃɑmski': {
-    name: 'Chomsky',
-    description: '"Colorless green ideas sleep furiously"',
-    effect: 'chomsky-reaction'
-  },
-  'dʒɪɒn piːtɜ': {
-    name: 'Jean Piaget',
-    description: 'Cognitive development pioneer',
-    effect: 'cognitive-fireworks'
-  },
-  'luɪz hiːlmzlev': {
-    name: 'Louis Hjelmslev',
-    description: 'Glossematics founder',
-    effect: 'structural-sparkles'
-  },
-  'fɜːdɪnɑ̃ də sɔsyr': {
-    name: 'Ferdinand de Saussure',
-    description: 'Father of modern linguistics',
-    effect: 'signifier-glow'
-  }
-};
-
 // Fun linguistics facts
 export const LINGUISTICS_FACTS = [
   "The IPA has 107 letters and 52 diacritics!",

@@ -23,12 +23,7 @@ export interface MoveRecord {
 }
 
 export interface EasterEggTrigger {
-  type:
-    | 'wug-rain'
-    | 'chomsky-reaction'
-    | 'cognitive-fireworks'
-    | 'structural-sparkles'
-    | 'signifier-glow';
+  type: 'wug-rain' | 'chomsky-reaction' | 'cognitive-fireworks';
   words: string[];
   englishWords: string[];
 }
@@ -306,12 +301,8 @@ function checkForEasterEggs(
   if (all.some((w) => w.includes('piaget'))) {
     return { type: 'cognitive-fireworks', words: ipaWords, englishWords };
   }
-  if (all.some((w) => w.includes('hjelmslev'))) {
-    return { type: 'structural-sparkles', words: ipaWords, englishWords };
-  }
-  if (all.some((w) => w.includes('saussure'))) {
-    return { type: 'signifier-glow', words: ipaWords, englishWords };
-  }
+  // (hjelmslev / saussure eggs removed — those names aren't in the
+  // CMUdict-derived dictionary, so they could never be triggered.)
 
   return undefined;
 }
