@@ -546,6 +546,10 @@ export default function IPA_ScrabbleGame() {
           // guest's turn and neither player can move (the deadlock).
           setGameState(fromWire(toWire(room)));
           broadcastState();
+          // The guest's move may have ended the game (winning move, resign, or
+          // double pass) — the guest transitions via the broadcast state, but
+          // the host has to do it here or it stays stuck on the board.
+          if (room.over) setGamePhase('game-over');
           return;
         }
         return;
