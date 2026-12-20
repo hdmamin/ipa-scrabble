@@ -538,6 +538,7 @@ export default function IPA_ScrabbleGame() {
           }
           if (outcome.easterEgg) {
             connRef.current?.send({ t: 'egg', egg: outcome.easterEgg });
+            setEasterEgg(outcome.easterEgg); // host sees the celebration too
           }
           // Refresh the HOST's own view: the guest's command just mutated the
           // room (move/pass/exchange/resign), and without this the host's
@@ -717,6 +718,9 @@ export default function IPA_ScrabbleGame() {
           return;
         }
         applyOutcome(outcome);
+        if (outcome.easterEgg) {
+          connRef.current?.send({ t: 'egg', egg: outcome.easterEgg }); // guest sees it too
+        }
         setGameState(fromWire(toWire(room)));
         broadcastState();
         if (room.over) setGamePhase('game-over');

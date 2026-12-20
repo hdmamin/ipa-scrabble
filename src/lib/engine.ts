@@ -71,6 +71,9 @@ export interface MoveOutcome {
 
 const CENTER = { row: 7, col: 7 };
 const BINGO_BONUS = 50;
+// Playing the famous wug-test word ("wug") earns this bonus on top of the
+// word's own points — a big reward, but not game-ending.
+const WUG_BONUS = 50;
 const RACK_SIZE = 7;
 
 // ---------------------------------------------------------------- lifecycle
@@ -384,12 +387,16 @@ export async function playMove(
   const bingo = player.tiles.length === 0;
   if (bingo) score += BINGO_BONUS;
 
-  player.score += score;
-
   const easterEgg = checkForEasterEggs(
     words.map((w) => w.word),
     words.flatMap((w) => w.englishWords)
   );
+
+  // Wug easter egg bonus (see WUG_BONUS). Added to the move's score so the
+  // toast, history, and both players' synced state all reflect it.
+  if (easterEgg?.type === 'wug-rain') score += WUG_BONUS;
+
+  player.score += score;
 
   state.history.push({
     playerIndex,

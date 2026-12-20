@@ -10,12 +10,14 @@ const mockDict = {
     at: ['æt'],
     cat: ['kæt'],
     ti: ['tɪ'],
+    wug: ['wʌg'],
   },
   ipaToWords: {
     æt: ['at'],
     kæt: ['cat'],
     'kˈæt': ['cat'],
     tɪ: ['ti'],
+    'wʌg': ['wug'],
   },
 };
 
@@ -291,6 +293,25 @@ async function main() {
     check('wire bonus squares intact', gs.board[0][0].type === 'triple-word');
     check('wire scores match', gs.players[0].score === s2.players[0].score);
     check('wire turn matches', gs.currentPlayerIndex === s2.turnIndex);
+  }
+
+  console.log('wug easter egg bonus');
+  {
+    const s = setup();
+    const host = s.players[0];
+    const w = tile('w', 2);
+    const uh = tile('\u028c', 2);
+    const g = tile('g', 3);
+    host.tiles = [w, uh, g];
+    const r = await playMove(s, 'host-1', [
+      { row: 7, col: 6, tileId: w.id },
+      { row: 7, col: 7, tileId: uh.id },
+      { row: 7, col: 8, tileId: g.id },
+    ]);
+    check('wug move accepted', r.ok, r);
+    // w(2)+ʌ(2)+g(3) = 7, doubled by the center star = 14, + the 50 wug bonus
+    check('wug bonus applied (7×2 center + 50 = 64)', r.score === 64, r.score);
+    check('wug easter egg triggered', r.easterEgg?.type === 'wug-rain', r.easterEgg);
   }
 
   console.log('real dictionary: tile spellability');

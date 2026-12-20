@@ -16,16 +16,16 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
   useEffect(() => {
     if (easterEgg.type === 'wug-rain') {
       // Generate wugs falling from the sky
-      const newWugs = Array.from({ length: 20 }, (_, i) => ({
+      const newWugs = Array.from({ length: 60 }, (_, i) => ({
         id: i,
         x: Math.random() * 100,
         y: Math.random() * -50,
-        delay: i * 0.1
+        delay: i * 0.05
       }));
       setWugs(newWugs);
 
-      // Clear after animation
-      const timer = setTimeout(onComplete, 5000);
+      // Clear after the (denser) rainfall completes
+      const timer = setTimeout(onComplete, 7000);
       return () => clearTimeout(timer);
     } else {
       const timer = setTimeout(onComplete, 3000);
@@ -60,25 +60,6 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
             </motion.div>
           ))}
         </AnimatePresence>
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0 }}
-          className="fixed inset-0 flex items-center justify-center pointer-events-none z-50"
-        >
-          <div className="bg-card text-foreground px-8 py-5 rounded-lg shadow-2xl border-2 border-foreground/15 text-center -rotate-1">
-            <div className="flex items-center justify-center gap-3 mb-2">
-              <Wug className="w-10 h-10" />
-              <h2 className="font-hand text-4xl font-bold">THE WUG TEST!</h2>
-              <Wug className="w-10 h-10" />
-            </div>
-            <p className="font-note text-lg text-muted-foreground">Jean Berko Gleason would be so proud!</p>
-            <p className="font-note text-sm mt-2 text-muted-foreground">
-              Words: {easterEgg.englishWords.join(', ')}
-            </p>
-          </div>
-        </motion.div>
       </div>
     );
   }
