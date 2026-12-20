@@ -10,6 +10,7 @@ import HowToPlay from '@/components/how-to-play';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import Modal from '@/components/ui/modal';
 import Wug from '@/components/wug';
+import Logo from '@/components/logo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -132,7 +133,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictS
         <Card className="w-full shadow-xl border-2 border-foreground/10 rounded-lg">
           <CardHeader className="text-center pb-2">
             <div className="flex justify-center mb-1">
-              <Wug className="w-20 h-20" />
+              <Logo className="h-20 w-auto" />
             </div>
             <CardTitle className="font-hand text-5xl font-bold text-foreground leading-none">
               IPA Scrabble
@@ -954,7 +955,7 @@ export default function IPA_ScrabbleGame() {
             className="flex items-center gap-2 group"
             title="Back to lobby"
           >
-            <Wug className="w-9 h-9 group-hover:scale-105 transition-transform" />
+            <Logo className="h-9 w-auto group-hover:scale-105 transition-transform" />
             <span className="font-hand text-2xl font-bold tracking-tight">
               IPA Scrabble
             </span>
