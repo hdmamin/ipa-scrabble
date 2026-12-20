@@ -5,6 +5,8 @@ import { EasterEggTrigger, WUG_BONUS } from '@/lib/engine';
 import { motion, AnimatePresence } from 'framer-motion';
 import Wug from '@/components/wug';
 
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+
 interface EasterEggDisplayProps {
   easterEgg: EasterEggTrigger;
   onComplete: () => void;
@@ -28,7 +30,7 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
       const timer = setTimeout(onComplete, 7000);
       return () => clearTimeout(timer);
     } else {
-      const timer = setTimeout(onComplete, 3000);
+      const timer = setTimeout(onComplete, 2600);
       return () => clearTimeout(timer);
     }
   }, [easterEgg, onComplete]);
@@ -86,22 +88,54 @@ const EasterEggDisplay: React.FC<EasterEggDisplayProps> = ({ easterEgg, onComple
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 pointer-events-none"
-        onClick={onComplete}
+        className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 pointer-events-none overflow-hidden"
       >
+        {/* Green-idea burst: starts tiny + grayscale, rapidly expands to huge
+            + green with a flash of light, then contracts ~12% and fades. The
+            grayscale->green is a crossfade (grayscale base + a color layer
+            fading in) — more reliable than animating filter strings. */}
         <motion.div
-          initial={{ scale: 0, rotate: -180 }}
-          animate={{ scale: 1, rotate: 0 }}
-          className="bg-card text-foreground px-8 py-6 rounded-lg shadow-2xl max-w-md border-2 border-foreground/15"
+          className="relative"
+          style={{ height: '30vh', aspectRatio: '445 / 417' }}
+          initial={{ scale: 0.04, opacity: 1 }}
+          animate={{ scale: [0.04, 1, 1, 0.88], opacity: [1, 1, 1, 0] }}
+          transition={{
+            duration: 2.2,
+            times: [0, 0.28, 0.5, 1],
+            ease: ['easeOut', 'linear', 'easeInOut'],
+          }}
         >
-          <div className="text-6xl mb-4">🧠</div>
-          <h2 className="font-hand text-3xl font-bold mb-3">CHOMSKY APPROVES!</h2>
-          <blockquote className="italic text-lg border-l-4 border-foreground/20 pl-4 mb-3">
-            "Colorless green ideas sleep furiously."
-          </blockquote>
-          <p className="text-sm text-muted-foreground">
-            Your words demonstrate linguistic creativity that would make Noam proud!
-          </p>
+          {/* flash of light radiating from behind the idea */}
+          <motion.div
+            className="absolute pointer-events-none"
+            style={{
+              inset: '-35%',
+              background:
+                'radial-gradient(circle, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0) 60%)',
+            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 0.85, 0.2, 0] }}
+            transition={{ duration: 2.2, times: [0, 0.28, 0.5, 1], ease: 'easeOut' }}
+          />
+          {/* grayscale base */}
+          <img
+            src={`${BASE_PATH}/green-idea.png`}
+            alt=""
+            aria-hidden
+            draggable={false}
+            className="absolute inset-0 w-full h-full"
+            style={{ filter: 'grayscale(1)' }}
+          />
+          {/* color layer fading in over it */}
+          <motion.img
+            src={`${BASE_PATH}/green-idea.png`}
+            alt="A green idea"
+            draggable={false}
+            className="absolute inset-0 w-full h-full"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 1, 1, 1] }}
+            transition={{ duration: 2.2, times: [0, 0.28, 0.5, 1] }}
+          />
         </motion.div>
       </motion.div>
     );
