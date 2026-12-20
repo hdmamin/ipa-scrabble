@@ -777,6 +777,19 @@ export default function IPA_ScrabbleGame() {
 
   const handleEasterEggComplete = useCallback(() => setEasterEgg(null), []);
 
+  // Dev/test trigger: ?egg=wug previews the wug-rain easter egg so the
+  // animation can be checked without drawing the exact w-ʌ-g tiles. Fires
+  // once per screen (lobby / playing) while the param is present.
+  const eggPreviewPhaseRef = useRef<string | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('egg') !== 'wug') return;
+    if (gamePhase !== 'lobby' && gamePhase !== 'playing') return;
+    if (eggPreviewPhaseRef.current === gamePhase) return;
+    eggPreviewPhaseRef.current = gamePhase;
+    setEasterEgg({ type: 'wug-rain', words: ['wʌg'], englishWords: ['wug'] });
+  }, [gamePhase]);
+
   const backToLobby = useCallback(() => {
     connRef.current?.leave();
     connRef.current = null;
@@ -858,6 +871,12 @@ export default function IPA_ScrabbleGame() {
           onShowHelp={() => setShowHelp(true)}
         />
         <HowToPlay open={showHelp} onClose={() => setShowHelp(false)} />
+        {/* so the ?egg=wug preview is visible here too, not just in-game */}
+        <AnimatePresence>
+          {easterEgg && (
+            <EasterEggDisplay easterEgg={easterEgg} onComplete={handleEasterEggComplete} />
+          )}
+        </AnimatePresence>
       </>
     );
   }
