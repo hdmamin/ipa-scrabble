@@ -659,6 +659,51 @@ export function playerStatsFromHistory(
   );
 }
 
+// Game-level superlatives for the end screen — events/superlatives that the
+// per-player phoneme counts don't already cover (avoids overlap with the
+// detailed stats). Computed from the same move history.
+export interface GameHighlights {
+  biggestPlay: { playerName: string; score: number } | null;
+  longestWord: { playerName: string; word: string } | null;
+  rarestSound: { playerName: string; phoneme: string } | null;
+}
+
+export function gameHighlightsFromHistory(
+  players: { name: string }[],
+  moveHistory: {
+    playerIndex: number;
+    score: number;
+    words: string[];
+    tiles: { tile: IPATile }[];
+  }[]
+): GameHighlights {
+  let biggestPlay: GameHighlights['biggestPlay'] = null;
+  let longestWord: GameHighlights['longestWord'] = null;
+  let rarestSound: GameHighlights['rarestSound'] = null;
+  let rarestPoints = -1;
+
+  for (const move of moveHistory) {
+    const playerName = players[move.playerIndex]?.name ?? 'Someone';
+
+    if (!biggestPlay || move.score > biggestPlay.score) {
+      biggestPlay = { playerName, score: move.score };
+    }
+    for (const word of move.words) {
+      if (!longestWord || word.length > longestWord.word.length) {
+        longestWord = { playerName, word };
+      }
+    }
+    for (const placed of move.tiles) {
+      if (placed.tile.points > rarestPoints) {
+        rarestPoints = placed.tile.points;
+        rarestSound = { playerName, phoneme: placed.tile.char };
+      }
+    }
+  }
+
+  return { biggestPlay, longestWord, rarestSound };
+}
+
 // ---------------------------------------------------------------- wire format
 
 // Compact format broadcast to the guest. The board is reconstructed from

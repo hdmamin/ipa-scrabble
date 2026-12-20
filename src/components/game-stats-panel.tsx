@@ -4,7 +4,8 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Trophy, Award, Zap, Target, BookOpen } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
+import { GameHighlights } from '@/lib/engine';
 
 interface GameStats {
   totalFricatives: number;
@@ -18,6 +19,7 @@ interface GameStats {
 
 interface GameStatsPanelProps {
   playerStats: { playerName: string; stats: GameStats }[];
+  highlights: GameHighlights;
 }
 
 const StatCard: React.FC<{
@@ -38,58 +40,22 @@ const StatCard: React.FC<{
   </div>
 );
 
-const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
-  const getMostObscureWord = (stats: GameStats) => {
-    if (!stats.mostUsedPhoneme) return null;
-    const rarePhonemes = ['θ', 'ð', 'ʒ', 'ŋ', 'ʔ', 't͡s', 'd͡z', 't͡ʃ', 'd͡ʒ'];
-    if (rarePhonemes.includes(stats.mostUsedPhoneme.phoneme)) {
-      return stats.mostUsedPhoneme.phoneme;
-    }
-    return null;
-  };
+const HighlightRow: React.FC<{ icon: string; label: string; children: React.ReactNode }> = ({
+  icon,
+  label,
+  children,
+}) => (
+  <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
+    <span className="text-xl leading-none">{icon}</span>
+    <span className="text-sm">
+      <strong>{label}</strong> {children}
+    </span>
+  </div>
+);
 
-  const getFricativeLeader = () => {
-    return playerStats.reduce((leader, player) =>
-      player.stats.totalFricatives > leader.stats.totalFricatives ? player : leader
-    );
-  };
-
-  const getPlosiveLeader = () => {
-    return playerStats.reduce((leader, player) =>
-      player.stats.totalPlosives > leader.stats.totalPlosives ? player : leader
-    );
-  };
-
-  const getNasalLeader = () => {
-    return playerStats.reduce((leader, player) =>
-      player.stats.totalNasals > leader.stats.totalNasals ? player : leader
-    );
-  };
-
-  const getVowelLeader = () => {
-    return playerStats.reduce((leader, player) =>
-      player.stats.totalVowels > leader.stats.totalVowels ? player : leader
-    );
-  };
-
-  const getAffricateLeader = () => {
-    return playerStats.reduce((leader, player) =>
-      player.stats.totalAffricates > leader.stats.totalAffricates ? player : leader
-    );
-  };
-
-  const getPhonemeDiversityLeader = () => {
-    return playerStats.reduce((leader, player) =>
-      player.stats.uniquePhonemes > leader.stats.uniquePhonemes ? player : leader
-    );
-  };
-
-  const fricativeLeader = getFricativeLeader();
-  const plosiveLeader = getPlosiveLeader();
-  const nasalLeader = getNasalLeader();
-  const vowelLeader = getVowelLeader();
-  const affricateLeader = getAffricateLeader();
-  const diversityLeader = getPhonemeDiversityLeader();
+const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats, highlights }) => {
+  const hasHighlights =
+    highlights.biggestPlay || highlights.longestWord || highlights.rarestSound;
 
   return (
     <Card className="w-full">
@@ -100,55 +66,34 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Fun Facts Section */}
-        <div>
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase mb-3">
-            Fun Facts & Achievements
-          </h3>
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
-              <Award className="w-4 h-4 text-blue-600" />
-              <span className="text-sm">
-                <strong>Fricative Fanatic:</strong> {fricativeLeader.playerName} ({fricativeLeader.stats.totalFricatives})
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
-              <Zap className="w-4 h-4 text-green-600" />
-              <span className="text-sm">
-                <strong>Plosive Powerhouse:</strong> {plosiveLeader.playerName} ({plosiveLeader.stats.totalPlosives})
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
-              <Target className="w-4 h-4 text-purple-600" />
-              <span className="text-sm">
-                <strong>Nasal Navigator:</strong> {nasalLeader.playerName} ({nasalLeader.stats.totalNasals})
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
-              <Trophy className="w-4 h-4 text-amber-600" />
-              <span className="text-sm">
-                <strong>Vowel Virtuoso:</strong> {vowelLeader.playerName} ({vowelLeader.stats.totalVowels})
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
-              <Award className="w-4 h-4 text-rose-600" />
-              <span className="text-sm">
-                <strong>Affricate Ace:</strong> {affricateLeader.playerName} ({affricateLeader.stats.totalAffricates})
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 p-2 bg-muted/40 rounded-lg border border-dashed border-border">
-              <BookOpen className="w-4 h-4 text-cyan-600" />
-              <span className="text-sm">
-                <strong>Phoneme Diversity:</strong> {diversityLeader.playerName} ({diversityLeader.stats.uniquePhonemes} unique phonemes)
-              </span>
+        {/* Game Highlights — events/superlatives, distinct from the per-player
+            phoneme counts below (no overlap) */}
+        {hasHighlights && (
+          <div>
+            <h3 className="text-sm font-semibold text-muted-foreground uppercase mb-3">
+              Game Highlights
+            </h3>
+            <div className="space-y-2">
+              {highlights.biggestPlay && (
+                <HighlightRow icon="🏆" label="Biggest play:">
+                  {highlights.biggestPlay.playerName} (+{highlights.biggestPlay.score})
+                </HighlightRow>
+              )}
+              {highlights.longestWord && (
+                <HighlightRow icon="📏" label="Longest word:">
+                  {highlights.longestWord.playerName} —{' '}
+                  <span className="font-semibold">{highlights.longestWord.word}</span>
+                </HighlightRow>
+              )}
+              {highlights.rarestSound && (
+                <HighlightRow icon="✨" label="Rarest sound:">
+                  {highlights.rarestSound.playerName} played{' '}
+                  <span className="font-semibold">/{highlights.rarestSound.phoneme}/</span>
+                </HighlightRow>
+              )}
             </div>
           </div>
-        </div>
+        )}
 
         {/* Individual Player Stats */}
         <div>
@@ -173,7 +118,7 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
                       title="Plosives"
                       value={player.stats.totalPlosives}
                       icon="💥"
-                      description="p, b, t, d, k, g, ʔ"
+                      description="p, b, t, d, k, g"
                     />
 
                     <StatCard
@@ -224,33 +169,6 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats }) => {
               ))}
             </div>
           </ScrollArea>
-        </div>
-
-        {/* Fun Linguistics Facts */}
-        <div className="p-4 bg-accent/25 border border-dashed border-border rounded-lg">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase mb-2">
-            Did You Know?
-          </h3>
-          <ul className="space-y-1 text-sm">
-            <li className="flex items-start gap-2">
-              <span className="text-blue-500">•</span>
-              <span>
-                Fricatives are created by forcing air through a narrow channel - you used {playerStats.reduce((sum, p) => sum + p.stats.totalFricatives, 0)} in total!
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-green-500">•</span>
-              <span>
-                Plosives (stops) completely block airflow before releasing - {playerStats.reduce((sum, p) => sum + p.stats.totalPlosives, 0)} were played!
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-purple-500">•</span>
-              <span>
-                Nasal sounds are produced with airflow through the nose - {playerStats.reduce((sum, p) => sum + p.stats.totalNasals, 0)} appeared!
-              </span>
-            </li>
-          </ul>
         </div>
       </CardContent>
     </Card>

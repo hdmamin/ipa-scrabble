@@ -9,7 +9,6 @@ import EasterEggDisplay from '@/components/easter-egg-display';
 import HowToPlay from '@/components/how-to-play';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import Modal from '@/components/ui/modal';
-import Wug from '@/components/wug';
 import Logo from '@/components/logo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,6 +42,7 @@ import {
   toWire,
   fromWire,
   playerStatsFromHistory,
+  gameHighlightsFromHistory,
   RoomState,
   MoveOutcome,
   EasterEggTrigger,
@@ -890,6 +890,7 @@ export default function IPA_ScrabbleGame() {
 
   if (gamePhase === 'game-over') {
     const statsMap = playerStatsFromHistory(gameState.players, gameState.moveHistory);
+    const highlights = gameHighlightsFromHistory(gameState.players, gameState.moveHistory);
     const isTie = !gameState.winner;
     const iWon = gameState.winner?.id === myNetId;
 
@@ -898,7 +899,7 @@ export default function IPA_ScrabbleGame() {
         <Toaster />
         <div className="max-w-4xl mx-auto">
           <div className="text-center mb-2">
-            <Wug className={`w-28 h-28 mx-auto ${iWon ? 'animate-bounce' : ''}`} />
+            <Logo className={`h-28 w-auto mx-auto ${iWon ? 'animate-bounce' : ''}`} />
           </div>
           <h1 className="font-hand text-5xl font-bold text-center mb-3 text-foreground">
             Game Over!
@@ -913,6 +914,7 @@ export default function IPA_ScrabbleGame() {
             )}
           </div>
           <GameStatsPanel
+            highlights={highlights}
             playerStats={gameState.players.map((player) => ({
               playerName: player.name,
               stats:
