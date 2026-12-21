@@ -26,41 +26,44 @@ export const BLANK_TILE: IPATile = {
 // IPA tiles with point values based on phoneme frequency
 // Heuristic: Common vowels = 1-2, mid-frequency consonants = 2-4, rare symbols = 5-8
 //
-// Tile COUNTS are calibrated to each phoneme's real frequency in the
-// CMUdict→IPA dictionary (supply tracks demand): common sounds like /ɪ/
-// and schwa are plentiful, rare sounds scarce — the same fairness principle
-// Scrabble applies to letter tiles. (The /ɜ/ tile was removed: it occurs in
-// no dictionary word, so a tile of it could never validate.)
+// Tile COUNTS are calibrated to each phoneme's frequency in *real-world usage*
+// — a 50k-word frequency corpus mapped through the dictionary and weighted by
+// how often words are actually used (reproduce with
+// scripts/recalibrate-frequencies.mts). That's Scrabble's actual principle:
+// tile counts track letter frequency in real English, not a word list where
+// every word votes once — so sounds in common words (/ʌ/ in "but/up/love")
+// are plentiful, rare ones scarce. (The /ɜ/ tile was removed: it occurs in no
+// dictionary word, so a tile of it could never validate.)
 export const IPA_TILES: IPATile[] = [
   // Very common consonants (1 point)
-  { char: 'n', type: 'consonant', description: 'alveolar nasal', points: 1, count: 7 },
-  { char: 't', type: 'consonant', description: 'voiceless alveolar plosive', points: 1, count: 6 },
-  { char: 's', type: 'consonant', description: 'voiceless alveolar fricative', points: 1, count: 6 },
+  { char: 'n', type: 'consonant', description: 'alveolar nasal', points: 1, count: 6 },
+  { char: 't', type: 'consonant', description: 'voiceless alveolar plosive', points: 1, count: 7 },
+  { char: 's', type: 'consonant', description: 'voiceless alveolar fricative', points: 1, count: 4 },
 
   // Common consonants (2 points)
   { char: 'm', type: 'consonant', description: 'bilabial nasal', points: 2, count: 3 },
-  { char: 'l', type: 'consonant', description: 'lateral approximant', points: 2, count: 5 },
-  { char: 'k', type: 'consonant', description: 'voiceless velar plosive', points: 2, count: 5 },
-  { char: 'r', type: 'consonant', description: 'alveolar trill', points: 2, count: 5 },
+  { char: 'l', type: 'consonant', description: 'lateral approximant', points: 2, count: 4 },
+  { char: 'k', type: 'consonant', description: 'voiceless velar plosive', points: 2, count: 3 },
+  { char: 'r', type: 'consonant', description: 'alveolar trill', points: 2, count: 4 },
 
   // Mid-frequency consonants (3 points)
   { char: 'p', type: 'consonant', description: 'voiceless bilabial plosive', points: 3, count: 2 },
   { char: 'b', type: 'consonant', description: 'voiced bilabial plosive', points: 3, count: 2 },
   { char: 'd', type: 'consonant', description: 'voiced alveolar plosive', points: 3, count: 4 },
-  { char: 'g', type: 'consonant', description: 'voiced velar plosive', points: 3, count: 2 },
-  { char: 'f', type: 'consonant', description: 'voiceless labiodental fricative', points: 3, count: 2 },
-  { char: 'h', type: 'consonant', description: 'glottal fricative', points: 3, count: 1 },
+  { char: 'g', type: 'consonant', description: 'voiced velar plosive', points: 3, count: 1 },
+  { char: 'f', type: 'consonant', description: 'voiceless labiodental fricative', points: 3, count: 1 },
+  { char: 'h', type: 'consonant', description: 'glottal fricative', points: 3, count: 2 },
 
   // Less common consonants (4-5 points)
   { char: 'v', type: 'consonant', description: 'voiced labiodental fricative', points: 4, count: 1 },
   { char: 'z', type: 'consonant', description: 'voiced alveolar fricative', points: 4, count: 2 },
-  { char: 'j', type: 'consonant', description: 'palatal approximant', points: 4, count: 1 },
-  { char: 'ʃ', type: 'consonant', description: 'voiceless postalveolar fricative', points: 4, count: 2 },
-  { char: 'w', type: 'consonant', description: 'labial-velar approximant', points: 2, count: 1 },
+  { char: 'j', type: 'consonant', description: 'palatal approximant', points: 4, count: 2 },
+  { char: 'ʃ', type: 'consonant', description: 'voiceless postalveolar fricative', points: 4, count: 1 },
+  { char: 'w', type: 'consonant', description: 'labial-velar approximant', points: 2, count: 2 },
 
   // Rare consonants and special sounds (5-6 points)
   { char: 'θ', type: 'consonant', description: 'voiceless dental fricative', points: 5, count: 1 },
-  { char: 'ð', type: 'consonant', description: 'voiced dental fricative', points: 5, count: 1 },
+  { char: 'ð', type: 'consonant', description: 'voiced dental fricative', points: 5, count: 2 },
   { char: 'ʒ', type: 'consonant', description: 'voiced postalveolar fricative', points: 5, count: 1 },
   { char: 'ŋ', type: 'consonant', description: 'velar nasal', points: 5, count: 1 },
   // Note: ʔ (glottal stop) and ɾ (tap) were removed — those sounds appear in
@@ -73,27 +76,27 @@ export const IPA_TILES: IPATile[] = [
   { char: 'd͡ʒ', type: 'affricate', description: 'postalveolar affricate', points: 8, count: 1 },
 
   // Common vowels (1-2 points)
-  { char: 'ə', type: 'vowel', description: 'mid central (schwa)', points: 1, count: 7 },
+  { char: 'ə', type: 'vowel', description: 'mid central (schwa)', points: 1, count: 5 },
   { char: 'i', type: 'vowel', description: 'close front', points: 1, count: 4 },
-  { char: 'ɪ', type: 'vowel', description: 'near-close front', points: 1, count: 8 },
-  { char: 'a', type: 'vowel', description: 'open front', points: 2, count: 2 },
-  { char: 'ʌ', type: 'vowel', description: 'open-mid back (as in "but")', points: 2, count: 1 },
+  { char: 'ɪ', type: 'vowel', description: 'near-close front', points: 1, count: 10 },
+  { char: 'a', type: 'vowel', description: 'open front', points: 2, count: 3 },
+  { char: 'ʌ', type: 'vowel', description: 'open-mid back (as in "but")', points: 2, count: 3 },
   { char: 'ʊ', type: 'vowel', description: 'near-close back (as in "book")', points: 2, count: 3 },
 
   // Mid-frequency vowels (2-3 points)
-  { char: 'e', type: 'vowel', description: 'close-mid front', points: 2, count: 1 },
+  { char: 'e', type: 'vowel', description: 'close-mid front', points: 2, count: 2 },
   { char: 'ɛ', type: 'vowel', description: 'open-mid front', points: 2, count: 3 },
   { char: 'æ', type: 'vowel', description: 'near-open front', points: 3, count: 2 },
-  { char: 'u', type: 'vowel', description: 'close back', points: 2, count: 1 },
+  { char: 'u', type: 'vowel', description: 'close back', points: 2, count: 3 },
   { char: 'o', type: 'vowel', description: 'close-mid back', points: 2, count: 2 },
 
   // Less common vowels (3-4 points)
-  { char: 'ɑ', type: 'vowel', description: 'open back', points: 3, count: 3 },
-  { char: 'ɔ', type: 'vowel', description: 'open-mid back', points: 3, count: 1 },
+  { char: 'ɑ', type: 'vowel', description: 'open back', points: 3, count: 2 },
+  { char: 'ɔ', type: 'vowel', description: 'open-mid back', points: 3, count: 2 },
   // Note: ɜ (open-mid central) was removed — it appears in no dictionary word
   // (the r-colored ɝ covers the "bird" vowel in this American-English dict),
   // so a tile of it could never validate. Same rationale as ʔ/ɾ above.
-  { char: 'ɝ', type: 'vowel', description: 'r-colored vowel (as in "bird")', points: 4, count: 3 },
+  { char: 'ɝ', type: 'vowel', description: 'r-colored vowel (as in "bird")', points: 4, count: 2 },
 
   // Wildcards
   BLANK_TILE,
