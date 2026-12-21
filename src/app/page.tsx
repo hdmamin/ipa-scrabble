@@ -319,11 +319,11 @@ export default function IPA_ScrabbleGame() {
   // Auto-rejoin a game after a guest refresh
   useEffect(() => {
     if (autoJoinedRef.current) return;
-    // Dev preview mode (?preview=gameover) takes priority over auto-rejoin, so
+    // Dev preview mode (?dev=gameover) takes priority over auto-rejoin, so
     // a stale session can't hijack the mock game-over screen.
     if (
       process.env.NODE_ENV === 'development' &&
-      new URLSearchParams(window.location.search).get('preview') === 'gameover'
+      new URLSearchParams(window.location.search).get('dev') === 'gameover'
     ) {
       autoJoinedRef.current = true;
       return;
@@ -809,33 +809,34 @@ export default function IPA_ScrabbleGame() {
 
   const handleEasterEggComplete = useCallback(() => setEasterEgg(null), []);
 
-  // Dev/test trigger: ?egg=<name> previews an easter egg so the animation can
-  // be checked without actually playing the word. Supported: wug, chomsky.
-  // Fires once per screen (lobby / playing) while the param is present.
+  // Dev trigger: ?dev=wug / ?dev=chomsky previews an easter egg so the animation
+  // can be checked without playing the word. Development-only. Fires once per
+  // screen (lobby / playing) while the param is present.
   const eggPreviewPhaseRef = useRef<string | null>(null);
   useEffect(() => {
-    const egg = new URLSearchParams(window.location.search).get('egg');
-    if (!egg) return;
+    if (process.env.NODE_ENV !== 'development') return;
+    const dev = new URLSearchParams(window.location.search).get('dev');
+    if (dev !== 'wug' && dev !== 'chomsky') return;
     if (gamePhase !== 'lobby' && gamePhase !== 'playing') return;
     if (eggPreviewPhaseRef.current === gamePhase) return;
     const previews: Record<string, EasterEggTrigger> = {
       wug: { type: 'wug-rain', words: ['wʌg'], englishWords: ['wug'] },
       chomsky: { type: 'chomsky-reaction', words: ['tʃˈɑmski'], englishWords: ['chomsky'] },
     };
-    const trigger = previews[egg];
+    const trigger = previews[dev];
     if (!trigger) return;
     eggPreviewPhaseRef.current = gamePhase;
     setEasterEgg(trigger);
   }, [gamePhase]);
 
-  // Dev-only preview: ?preview=gameover jumps straight to the game-over screen
+  // Dev-only preview: ?dev=gameover jumps straight to the game-over screen
   // with a realistic mock finished game, so the Score Race chart + stats can be
   // checked on localhost without playing a full game (or deploying). The
   // auto-rejoin effect skips itself in this mode so a stale session can't take
   // over the screen.
   useEffect(() => {
     if (process.env.NODE_ENV !== 'development') return;
-    if (new URLSearchParams(window.location.search).get('preview') !== 'gameover') return;
+    if (new URLSearchParams(window.location.search).get('dev') !== 'gameover') return;
     setGameState(createMockGame());
     setGamePhase('game-over');
   }, []);
@@ -921,7 +922,7 @@ export default function IPA_ScrabbleGame() {
           onShowHelp={() => setShowHelp(true)}
         />
         <HowToPlay open={showHelp} onClose={() => setShowHelp(false)} />
-        {/* so the ?egg=wug preview is visible here too, not just in-game */}
+        {/* so the ?dev=wug preview is visible here too, not just in-game */}
         <AnimatePresence>
           {easterEgg && (
             <EasterEggDisplay easterEgg={easterEgg} onComplete={handleEasterEggComplete} />

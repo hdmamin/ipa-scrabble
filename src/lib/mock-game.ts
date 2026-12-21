@@ -2,7 +2,7 @@
 //
 // `createMockGame()` builds a realistic-looking *finished* game so the game-over
 // screen (the Score Race chart + Game Stats panel) can be previewed on localhost
-// without playing a full game. It is consumed by the `?preview=gameover`
+// without playing a full game. It is consumed by the `?dev=gameover`
 // trigger in app/page.tsx (gated to development).
 //
 // The words are real American-English IPA spelled with single-character tiles
