@@ -62,7 +62,7 @@ const GameStatsPanel: React.FC<GameStatsPanelProps> = ({ playerStats, highlights
       <CardHeader>
         <CardTitle className="flex items-center gap-2 font-hand text-2xl font-bold">
           <BookOpen className="w-5 h-5" />
-          Linguistics Game Stats
+          Game Stats
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">

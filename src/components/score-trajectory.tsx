@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 
 interface ScoreTrajectoryProps {
@@ -18,6 +18,22 @@ const CHART_W = W - PAD.left - PAD.right;
 const CHART_H = H - PAD.top - PAD.bottom;
 
 const ScoreTrajectory: React.FC<ScoreTrajectoryProps> = ({ players, moveHistory }) => {
+  // Replay: bumping this remounts the revealing motion.div (via key), which
+  // restarts both the clip-path sweep and every word-flash animation inside it.
+  const [replayCount, setReplayCount] = useState(0);
+  // Hover-to-reveal: which point's words are shown (only after the sweep ends).
+  const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
+  const [revealDone, setRevealDone] = useState(false);
+
+  // The reveal "completes" after `total` seconds (same pacing formula as the
+  // chart's animation); reset whenever we replay.
+  useEffect(() => {
+    setRevealDone(false);
+    const total = Math.min(moveHistory.length * 0.45, 12);
+    const t = setTimeout(() => setRevealDone(true), total * 1000);
+    return () => clearTimeout(t);
+  }, [replayCount, moveHistory.length]);
+
   const data = useMemo(() => {
     const n = moveHistory.length;
     if (n === 0) return null;
@@ -26,12 +42,12 @@ const ScoreTrajectory: React.FC<ScoreTrajectoryProps> = ({ players, moveHistory 
     // true final score (the end-game leftover-tile award isn't in any move's
     // score, so we nudge each player's last point up to match).
     const cum = players.map(() => 0);
-    const points: { move: number; player: number; cum: number; word: string }[] = [];
+    const points: { move: number; player: number; cum: number; words: string[] }[] = [];
     moveHistory.forEach((move, i) => {
       const p = move.playerIndex;
       if (p < 0 || p >= cum.length) return;
       cum[p] += move.score;
-      points.push({ move: i, player: p, cum: cum[p], word: move.words.join(' + ') });
+      points.push({ move: i, player: p, cum: cum[p], words: move.words });
     });
     // reconcile finals
     for (let p = 0; p < players.length; p++) {
@@ -62,7 +78,12 @@ const ScoreTrajectory: React.FC<ScoreTrajectoryProps> = ({ players, moveHistory 
   }, [players, moveHistory]);
 
   if (!data) return null;
-  const { points, lines, x, y, ticks, total, perMove } = data;
+  const { points, lines, x, y, ticks, perMove } = data;
+
+  const handleReplay = () => {
+    setHoveredPoint(null);
+    setReplayCount((c) => c + 1);
+  };
 
   return (
     <div className="w-full">
@@ -78,10 +99,11 @@ const ScoreTrajectory: React.FC<ScoreTrajectoryProps> = ({ players, moveHistory 
 
       {/* The chart reveals left-to-right (clip-path), words flash as it passes */}
       <motion.div
+        key={replayCount}
         data-testid="trajectory-reveal"
         initial={{ clipPath: 'inset(0 100% 0 0)' }}
         animate={{ clipPath: 'inset(0 0% 0 0)' }}
-        transition={{ duration: total, ease: 'linear' }}
+        transition={{ duration: data.total, ease: 'linear' }}
       >
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="Score trajectory">
           {/* gridlines + Y labels */}
@@ -101,19 +123,45 @@ const ScoreTrajectory: React.FC<ScoreTrajectoryProps> = ({ players, moveHistory 
             d ? <path key={i} d={d} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" /> : null
           ))}
 
-          {/* points */}
+          {/* points — once the reveal is done, hovering one reveals its words.
+              The invisible r=8 circle is a forgiving hit area around the dot. */}
           {points.map((pt, i) => (
-            <circle key={i} cx={x(pt.move)} cy={y(pt.cum)} r="3" fill={COLORS[pt.player % COLORS.length]} stroke="#fffdf6" strokeWidth="1" />
+            <g key={i}>
+              <circle
+                cx={x(pt.move)}
+                cy={y(pt.cum)}
+                r={hoveredPoint === i ? 4.5 : 3}
+                fill={COLORS[pt.player % COLORS.length]}
+                stroke="#fffdf6"
+                strokeWidth="1"
+              />
+              {revealDone && (
+                <circle
+                  cx={x(pt.move)}
+                  cy={y(pt.cum)}
+                  r="8"
+                  fill="transparent"
+                  style={{ cursor: 'pointer' }}
+                  onMouseEnter={() => setHoveredPoint(i)}
+                  onMouseLeave={() => setHoveredPoint((h) => (h === i ? null : h))}
+                />
+              )}
+            </g>
           ))}
 
-          {/* word annotations — flash near their point, then fade (no permanent clutter) */}
+          {/* word annotations — one word per line (newline-style, via tspan),
+              flash near their point, then fade (no permanent clutter) */}
           {points.map((pt, i) => {
             const above = pt.player % 2 === 0;
+            const lineH = 12;
+            const n = pt.words.length;
+            // Stack 'above' points upward (bottom line just above the dot) and
+            // 'below' points downward, so a multi-word move doesn't collide.
+            const topY = above ? y(pt.cum) - 10 - (n - 1) * lineH : y(pt.cum) + 18;
             return (
               <motion.text
                 key={`w-${i}`}
-                x={x(pt.move)}
-                y={y(pt.cum) + (above ? -10 : 18)}
+                pointerEvents="none"
                 textAnchor="middle"
                 className="fill-foreground font-semibold"
                 fontSize="11"
@@ -121,12 +169,46 @@ const ScoreTrajectory: React.FC<ScoreTrajectoryProps> = ({ players, moveHistory 
                 animate={{ opacity: [0, 1, 1, 0] }}
                 transition={{ duration: perMove * 2.5, delay: pt.move * perMove, times: [0, 0.2, 0.6, 1], ease: 'easeOut' }}
               >
-                {pt.word}
+                {pt.words.map((w, j) => (
+                  <tspan key={j} x={x(pt.move)} y={topY + j * lineH}>
+                    {w}
+                  </tspan>
+                ))}
               </motion.text>
             );
           })}
+
+          {/* hovered point's words — same one-word-per-line tspan layout, shown
+              solid (no flash) while the point is hovered */}
+          {revealDone && hoveredPoint !== null && points[hoveredPoint] && (() => {
+            const pt = points[hoveredPoint];
+            const above = pt.player % 2 === 0;
+            const lineH = 12;
+            const nWords = pt.words.length;
+            const topY = above ? y(pt.cum) - 10 - (nWords - 1) * lineH : y(pt.cum) + 18;
+            return (
+              <text textAnchor="middle" className="fill-foreground font-semibold" fontSize="11" pointerEvents="none">
+                {pt.words.map((w, j) => (
+                  <tspan key={j} x={x(pt.move)} y={topY + j * lineH}>
+                    {w}
+                  </tspan>
+                ))}
+              </text>
+            );
+          })()}
         </svg>
       </motion.div>
+
+      {/* Replay — re-runs the sweep + word flashes from the start */}
+      <div className="flex justify-end mt-1">
+        <button
+          type="button"
+          onClick={handleReplay}
+          className="font-note text-xs text-muted-foreground bg-card border border-border rounded-md px-2.5 py-1 hover:text-foreground hover:bg-accent transition-colors"
+        >
+          ↺ replay
+        </button>
+      </div>
     </div>
   );
 };
