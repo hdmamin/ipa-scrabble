@@ -12,6 +12,13 @@ export interface IPATile {
   type: 'consonant' | 'vowel' | 'affricate';
   description: string;
   points: number;
+  /**
+   * Wildcard tile. A blank scores 0 and stands in for whatever sound the
+   * player chooses (`Placement.represents`); while it sits on the board its
+   * `char` IS that sound, but `blank` stays set so display and stats keep
+   * treating it as a wildcard rather than as a real phoneme.
+   */
+  blank?: boolean;
 }
 
 export interface PlacedTile {

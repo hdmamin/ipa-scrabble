@@ -17,7 +17,19 @@ const DOT: Record<string, string> = {
   consonant: 'bg-sky-600/70',
   vowel: 'bg-emerald-600/70',
   affricate: 'bg-violet-600/70',
+  blank: 'bg-amber-600/70',
 };
+
+/** Blanks carry a placeholder `type`, so key the dot off the wildcard flag. */
+const dotFor = (tile: IPATile) => DOT[tile.blank ? 'blank' : tile.type] ?? 'bg-muted-foreground/50';
+
+// Legend order; 'blank' has no `type` of its own, hence the explicit list.
+const LEGEND = [
+  ['consonant', DOT.consonant],
+  ['vowel', DOT.vowel],
+  ['affricate', DOT.affricate],
+  ['blank', DOT.blank],
+] as const;
 
 const TileRack: React.FC<TileRackProps> = ({
   tiles,
@@ -57,9 +69,9 @@ const TileRack: React.FC<TileRackProps> = ({
               ${played.has(tile.id) || !isCurrentPlayerTurn ? '' : 'cursor-pointer'}
             `}
           >
-            {/* Tile character */}
+            {/* Tile character — a blank has no face of its own */}
             <span className="text-2xl font-bold text-foreground leading-none">
-              {tile.char}
+              {tile.blank ? '?' : tile.char}
             </span>
 
             {/* Played-in-this-attempt marker */}
@@ -76,7 +88,7 @@ const TileRack: React.FC<TileRackProps> = ({
 
             {/* Type indicator */}
             <div className="absolute top-1 left-1">
-              <div className={`w-2 h-2 rounded-full ${DOT[tile.type] ?? 'bg-muted-foreground/50'}`} />
+              <div className={`w-2 h-2 rounded-full ${dotFor(tile)}`} />
             </div>
           </button>
         ))}
@@ -90,10 +102,10 @@ const TileRack: React.FC<TileRackProps> = ({
 
       {/* Tile type legend */}
       <div className="mt-3 pt-3 border-t border-dashed border-border flex flex-wrap gap-x-3 gap-y-1 justify-center font-note text-xs text-muted-foreground">
-        {(['consonant', 'vowel', 'affricate'] as const).map((type) => (
-          <div key={type} className="flex items-center gap-1">
-            <div className={`w-2 h-2 rounded-full ${DOT[type]}`} />
-            <span className="capitalize">{type}</span>
+        {LEGEND.map(([label, color]) => (
+          <div key={label} className="flex items-center gap-1">
+            <div className={`w-2 h-2 rounded-full ${color}`} />
+            <span className="capitalize">{label}</span>
           </div>
         ))}
       </div>

@@ -12,7 +12,7 @@ import {
   createEmptyBoard,
   generateTileId,
 } from './game-types';
-import { IPA_TILES, createTileBag } from './ipa-tiles';
+import { IPA_TILES, createTileBag, BLANK_CHAR } from './ipa-tiles';
 import { validateIPAWord } from './word-validation';
 
 export interface MoveRecord {
@@ -51,6 +51,12 @@ export interface Placement {
   row: number;
   col: number;
   tileId: string;
+  /**
+   * For a BLANK tile: the sound it plays as. Required whenever the placed
+   * tile is a blank; ignored otherwise. Travels with the placement over the
+   * wire, so the host applies exactly the sound the guest picked.
+   */
+  represents?: string;
 }
 
 export interface WordResult {
@@ -76,6 +82,21 @@ const BINGO_BONUS = 50;
 // easter-egg flash can display the exact value.
 export const WUG_BONUS = 25;
 const RACK_SIZE = 7;
+
+/**
+ * The tile a blank becomes once it is on the board: it shows the sound the
+ * player chose, but keeps `blank` set (so scoring stays 0, stats ignore it,
+ * and the UI can mark it as a wildcard).
+ */
+function boardTileFor(tile: IPATile, represents?: string): IPATile {
+  if (!tile.blank) return tile;
+  return { ...tile, char: (represents ?? '').trim() };
+}
+
+/** The inverse of `boardTileFor`: send a tile back to a rack as a blank. */
+function rackTileFor(tile: IPATile): IPATile {
+  return tile.blank ? { ...tile, char: BLANK_CHAR } : tile;
+}
 
 // ---------------------------------------------------------------- lifecycle
 
@@ -335,14 +356,22 @@ export async function playMove(
   const rackById = new Map(player.tiles.map((t) => [t.id, t]));
   const usedTileIds = new Set<string>();
   const placedTiles: { row: number; col: number; tile: IPATile }[] = [];
+  // Board tiles, keyed by placement index: a blank lands as the sound it
+  // represents, every other tile lands as itself.
+  const boardTiles: IPATile[] = [];
   for (const p of placements) {
     const tile = rackById.get(p.tileId);
     if (!tile) return { ok: false, error: 'That tile is not in your rack' };
     if (usedTileIds.has(p.tileId)) {
       return { ok: false, error: 'Each tile can only be played once per move' };
     }
+    if (tile.blank && !(p.represents ?? '').trim()) {
+      return { ok: false, error: 'Choose a sound for your blank tile' };
+    }
     usedTileIds.add(p.tileId);
-    placedTiles.push({ row: p.row, col: p.col, tile });
+    const landed = boardTileFor(tile, p.represents);
+    boardTiles.push(landed);
+    placedTiles.push({ row: p.row, col: p.col, tile: landed });
   }
 
   // Structural rules
@@ -351,9 +380,9 @@ export async function playMove(
 
   // Tentatively place tiles, then find all formed words
   const newKeys = new Set(placements.map((p) => `${p.row},${p.col}`));
-  for (const p of placements) {
-    state.board[p.row][p.col].tile = rackById.get(p.tileId)!;
-  }
+  placements.forEach((p, i) => {
+    state.board[p.row][p.col].tile = boardTiles[i];
+  });
 
   const runs = findFormedRuns(state.board, placements, newKeys);
   const validRuns = runs.filter((r) => r.cells.length >= 2);
@@ -563,10 +592,12 @@ export async function challengeMove(
   if (!allOnBoard) {
     // Retract the move. Returned tiles go back to the mover's rack, which
     // may briefly exceed 7 (they drew replacements); it self-corrects on the
-    // next move since refills only top up to 7.
+    // next move since refills only top up to 7. A blank must come back STILL
+    // blank — the sound it stood for is a property of the placement, not of
+    // the physical tile, so `rackTileFor` strips it back off.
     for (const t of lastMove.tiles) {
       state.board[t.row][t.col].tile = null;
-      mover.tiles.push(t.tile);
+      mover.tiles.push(rackTileFor(t.tile));
     }
     mover.score -= lastMove.score;
     state.history.pop();
@@ -614,6 +645,10 @@ export function calculatePlayerStats(tiles: IPATile[]): PlayerStats {
   const phonemeCounts: Record<string, number> = {};
 
   for (const tile of tiles) {
+    // A blank has no sound of its own, so it belongs in no phoneme count and
+    // no articulation category.
+    if (tile.blank) continue;
+
     phonemeCounts[tile.char] = (phonemeCounts[tile.char] ?? 0) + 1;
 
     if (tile.type === 'vowel') totalVowels++;
@@ -692,6 +727,7 @@ export function gameHighlightsFromHistory(
       }
     }
     for (const placed of move.tiles) {
+      if (placed.tile.blank) continue; // a blank is not a sound
       if (placed.tile.points > rarestPoints) {
         rarestPoints = placed.tile.points;
         rarestSound = { playerName, phoneme: placed.tile.char };

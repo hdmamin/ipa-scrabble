@@ -7,6 +7,7 @@ import GameInfo from '@/components/game-info';
 import GameStatsPanel from '@/components/game-stats-panel';
 import EasterEggDisplay from '@/components/easter-egg-display';
 import HowToPlay from '@/components/how-to-play';
+import BlankSoundPicker from '@/components/blank-sound-picker';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import Modal from '@/components/ui/modal';
 import Logo from '@/components/logo';
@@ -263,6 +264,9 @@ export default function IPA_ScrabbleGame() {
   const [canShare, setCanShare] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
+  // A blank was just placed and is waiting on its sound: the picker asks for
+  // it, and only a chosen sound turns into a pending placement.
+  const [blankPrompt, setBlankPrompt] = useState<{ row: number; col: number; tileId: string } | null>(null);
   const [codeCopied, setCodeCopied] = useState(false);
 
   // Native share sheet exists on mobile; desktop browsers get copy-only
@@ -669,6 +673,13 @@ export default function IPA_ScrabbleGame() {
         toast.error('That cell is already occupied');
         return;
       }
+      // A blank has no sound until the player picks one, so ask first and
+      // only commit the placement once they have.
+      if (selectedTile.blank) {
+        setBlankPrompt({ row, col, tileId: selectedTile.id });
+        setSelectedTile(null);
+        return;
+      }
       setPending((prev) => [...prev, { row, col, tileId: selectedTile.id }]);
       setSelectedTile(null);
     },
@@ -682,6 +693,7 @@ export default function IPA_ScrabbleGame() {
   const clearMove = useCallback(() => {
     setPending([]);
     setSelectedTile(null);
+    setBlankPrompt(null);
   }, []);
 
   const sendCommand = useCallback(
@@ -1127,6 +1139,18 @@ export default function IPA_ScrabbleGame() {
           </div>
         </Modal>
 
+        {/* Blank tile: choose the sound it stands for */}
+        <BlankSoundPicker
+          open={blankPrompt !== null}
+          onCancel={() => setBlankPrompt(null)}
+          onChoose={(sound) => {
+            const prompt = blankPrompt;
+            setBlankPrompt(null);
+            if (!prompt) return;
+            setPending((prev) => [...prev, { ...prompt, represents: sound }]);
+          }}
+        />
+
         <div className="grid lg:grid-cols-4 gap-6">
           {/* Left Panel: Game Info */}
           <div className="lg:col-span-1 order-2 lg:order-1">
@@ -1183,13 +1207,15 @@ export default function IPA_ScrabbleGame() {
               ) : (
                 <ScrabbleBoard
                   board={gameState.board}
-                  pending={pending
-                    .map((p) => ({
-                      row: p.row,
-                      col: p.col,
-                      tile: currentUser?.tiles.find((t) => t.id === p.tileId),
-                    }))
-                    .filter((p): p is { row: number; col: number; tile: IPATile } => !!p.tile)}
+                  pending={pending.flatMap((p) => {
+                    const tile = currentUser?.tiles.find((t) => t.id === p.tileId);
+                    if (!tile) return [];
+                    // A blank previews the sound it stands for, but stays
+                    // flagged blank so the board can mark it as a wildcard.
+                    const shown =
+                      tile.blank && p.represents ? { ...tile, char: p.represents } : tile;
+                    return [{ row: p.row, col: p.col, tile: shown }];
+                  })}
                   onCellClick={handleCellClick}
                   isCurrentPlayerTurn={isMyTurn}
                 />
@@ -1265,12 +1291,14 @@ export default function IPA_ScrabbleGame() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-3xl font-bold text-foreground">
-                            {selectedTile.char}
+                            {selectedTile.blank ? '?' : selectedTile.char}
                           </span>
                           <Badge variant="secondary">{selectedTile.points} pts</Badge>
                         </div>
-                        <p className="text-xs text-muted-foreground capitalize">
-                          {selectedTile.type}: {selectedTile.description}
+                        <p className="text-xs text-muted-foreground">
+                          {selectedTile.blank
+                            ? 'wildcard — pick the sound it plays when you place it'
+                            : `${selectedTile.type}: ${selectedTile.description}`}
                         </p>
                       </div>
                     </CardContent>

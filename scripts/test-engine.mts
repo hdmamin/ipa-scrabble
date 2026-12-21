@@ -37,6 +37,7 @@ const {
   resign,
   toWire,
   fromWire,
+  calculatePlayerStats,
 } = await import('../src/lib/engine');
 const { IPA_TILES, createTileBag } = await import('../src/lib/ipa-tiles');
 
@@ -59,6 +60,17 @@ function tile(char: string, points = 1) {
     type: 'consonant' as const,
     description: '',
     points,
+  };
+}
+
+function blankTile() {
+  return {
+    id: `blank-${Math.random().toString(36).slice(2, 6)}`,
+    char: '',
+    type: 'consonant' as const,
+    description: 'blank — wildcard',
+    points: 0,
+    blank: true,
   };
 }
 
@@ -272,6 +284,70 @@ async function main() {
     check('board cleared', !s.board[7][7].tile && !s.board[7][6].tile);
     check('turn goes to challenger', s.turnIndex === 1);
     check('history popped', s.history.length === 0);
+  }
+
+  console.log('blank (wildcard) tiles');
+  {
+    check('bag holds exactly 2 blanks', createTileBag().filter((t) => t.blank).length === 2);
+
+    const s = setup();
+    const host = s.players[0];
+    const k = tile('k', 2); const t = tile('t', 1); const blank = blankTile();
+    host.tiles = [k, blank, t];
+
+    let r = await playMove(s, 'host-1', [
+      { row: 7, col: 6, tileId: k.id },
+      { row: 7, col: 7, tileId: blank.id }, // no sound chosen
+      { row: 7, col: 8, tileId: t.id },
+    ]);
+    check('blank without a chosen sound rejected', !r.ok && /blank/i.test(r.error ?? ''), r.error);
+    check('board untouched after that rejection', !s.board[7][7].tile);
+
+    r = await playMove(s, 'host-1', [
+      { row: 7, col: 6, tileId: k.id },
+      { row: 7, col: 7, tileId: blank.id, represents: 'æ' },
+      { row: 7, col: 8, tileId: t.id },
+    ]);
+    check('blank plays as the chosen sound', r.ok, r.error);
+    // The formed word must be spelled with the blank's sound and look up as
+    // "cat" — proof the sound reached word-building and the dictionary.
+    const word = r.words?.find((w) => w.word === 'kæt');
+    check('blank makes the word validate', word?.englishWords.includes('cat') === true, word);
+    // k(2) + blank(0) + t(1), doubled by the center star
+    check('blank scores 0', r.score === 6, r.score);
+    check(
+      'board tile shows the sound but stays a blank',
+      s.board[7][7].tile?.char === 'æ' && s.board[7][7].tile?.blank === true,
+      s.board[7][7].tile
+    );
+    check(
+      'blanks stay out of phoneme stats',
+      calculatePlayerStats([blankTile(), blankTile()]).uniquePhonemes === 0
+    );
+  }
+
+  console.log('retraction returns a blank as a blank');
+  {
+    const s = setup();
+    const host = s.players[0];
+    const z = tile('z', 1); const blank = blankTile();
+    host.tiles = [z, blank];
+
+    const r = await playMove(s, 'host-1', [
+      { row: 7, col: 7, tileId: z.id },
+      { row: 7, col: 8, tileId: blank.id, represents: 'æ' }, // "zæ" is not a word
+    ]);
+    check('bogus word containing a blank plays', r.ok, r.error);
+
+    const v = await challengeMove(s, 'guest-1');
+    check('bogus move retracted', v.valid === false && v.retracted === true, v);
+    const back = host.tiles.find((t) => t.id === blank.id);
+    check(
+      'blank returns to the rack still blank',
+      back?.blank === true && back?.char === '',
+      back
+    );
+    check('board cleared', !s.board[7][7].tile && !s.board[7][8].tile);
   }
 
   console.log('wire round-trip');

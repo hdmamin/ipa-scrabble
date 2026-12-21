@@ -26,6 +26,17 @@ const BONUS_BG: Record<string, string> = {
   center: 'bg-amber-100/80',
 };
 
+// [swatch tint, label, sample glyph]. Only the blank shows a glyph, since it
+// is the one entry that isn't a square color.
+const LEGEND: [string, string, string?][] = [
+  ['bg-sky-100/70', 'Double letter'],
+  ['bg-emerald-100/70', 'Triple letter'],
+  ['bg-rose-100/70', 'Double word'],
+  ['bg-orange-100/70', 'Triple word'],
+  ['bg-amber-100/80', 'Center ★'],
+  ['bg-[#fffdf6]', 'Blank (wildcard)', 'a'],
+];
+
 const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
   board,
   onCellClick,
@@ -92,11 +103,21 @@ const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
                         : 'bg-[#fffdf6] border-foreground/30'}`}
                   >
                     <span
-                      className="font-bold text-foreground select-none leading-none"
+                      className={`font-bold text-foreground select-none leading-none
+                        ${displayTile.blank
+                          ? 'underline decoration-dotted decoration-amber-600/80 underline-offset-2'
+                          : ''}`}
                       style={{ fontSize: 'clamp(0.5rem, 2.4vw, 1rem)' }}
                     >
-                      {displayTile.char}
+                      {displayTile.blank ? displayTile.char || '?' : displayTile.char}
                     </span>
+                    {/* wildcard marker: a blank stands in for this sound */}
+                    {displayTile.blank && (
+                      <span
+                        className="absolute top-0 right-0.5 w-1 h-1 rounded-full bg-amber-600/80"
+                        aria-hidden
+                      />
+                    )}
                     <span
                       className="absolute bottom-0 right-0.5 font-note text-muted-foreground leading-none"
                       style={{ fontSize: 'clamp(0.3rem, 1.4vw, 0.55rem)' }}
@@ -115,15 +136,15 @@ const ScrabbleBoard: React.FC<ScrabbleBoardProps> = ({
 
       {/* Legend */}
       <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 justify-center font-note text-xs text-muted-foreground">
-        {([
-          ['bg-sky-100/70', 'Double letter'],
-          ['bg-emerald-100/70', 'Triple letter'],
-          ['bg-rose-100/70', 'Double word'],
-          ['bg-orange-100/70', 'Triple word'],
-          ['bg-amber-100/80', 'Center ★'],
-        ] as const).map(([bg, label]) => (
+        {LEGEND.map(([bg, label, glyph]) => (
           <div key={label} className="flex items-center gap-1">
-            <div className={`w-3.5 h-3.5 ${bg} rounded-sm border border-border/60`}></div>
+            <div
+              className={`w-3.5 h-3.5 ${bg} rounded-sm border border-border/60 flex items-center justify-center text-[9px] font-bold text-foreground`}
+            >
+              {glyph && (
+                <span className="underline decoration-dotted decoration-amber-600/80">{glyph}</span>
+              )}
+            </div>
             <span>{label}</span>
           </div>
         ))}

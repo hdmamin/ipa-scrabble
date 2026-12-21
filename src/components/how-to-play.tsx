@@ -142,11 +142,11 @@ const HowToPlay: React.FC<HowToPlayProps> = ({ open, onClose }) => {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {IPA_TILES.map((tile) => (
                 <div
-                  key={tile.char}
+                  key={tile.blank ? 'blank' : tile.char}
                   className="flex items-center gap-2 bg-muted/40 rounded-lg px-2 py-1.5"
                 >
                   <span className="w-8 h-9 flex items-center justify-center rounded bg-[#fffdf6] border border-foreground/30 shadow-sm font-bold text-foreground shrink-0">
-                    {tile.char}
+                    {tile.blank ? '?' : tile.char}
                   </span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
