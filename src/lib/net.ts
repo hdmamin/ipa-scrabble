@@ -19,7 +19,7 @@
 //   rooms/<roomId>/p/<peerId>     presence: {name, t: serverTimestamp}
 //
 // Each side listens to the queue it RECEIVES from, so there is no echo.
-// Queues self-trim to the most recent KEEP_MESSAGES entries.
+// Queues are trimmed to the most recent KEEP_MESSAGES entries on a timer.
 //
 // Protocol (unchanged from the nostr version, tagged by `t`). Every
 // guest→host message carries an app-level `pid` (player id) and every
@@ -60,6 +60,10 @@ const HEARTBEAT_MS = 10_000;
 const PRESENCE_TIMEOUT_MS = 90_000;
 // How many queue entries to keep before trimming older ones.
 const KEEP_MESSAGES = 200;
+// Queue trimming runs on this cadence rather than after every send (see
+// trimTimer in connectToRoom). Short enough that the queue never outgrows
+// the trim query's limitToLast window between runs.
+const TRIM_INTERVAL_MS = 120_000;
 
 export type GameCommand =
   | { kind: 'move'; placements: Placement[] }
@@ -323,8 +327,6 @@ export function connectToRoom(
         const newRef = push(ref(db, `${roomPath}/m/${ch}`));
         await set(newRef, { f: selfId, c: ciphertext });
         stats.sent += 1;
-        // Opportunistic trim: keep the queue small (fire-and-forget).
-        trimQueue(ch).catch(() => {});
       })
       .catch((err) => {
         console.error('[firebase] send failed', err);
@@ -346,6 +348,19 @@ export function connectToRoom(
       await update(ref(db, roomPath), updates);
     }
   };
+
+  // Trim on a timer instead of after every send. The queue listeners use
+  // limitToLast(KEEP_MESSAGES), so an oversized queue costs nothing at
+  // runtime — trimming exists purely to keep the database small. Doing it
+  // per-send meant a full queue read on every 10s heartbeat and every action,
+  // which dominated egress. This cadence keeps the queue comfortably inside
+  // the trim query's window between runs while cutting those reads by roughly
+  // an order of magnitude.
+  const trimTimer = setInterval(() => {
+    if (closed) return;
+    trimQueue('g').catch(() => {});
+    trimQueue('h').catch(() => {});
+  }, TRIM_INTERVAL_MS);
 
   const heartbeat = setInterval(() => {
     if (closed) return;
@@ -394,6 +409,7 @@ export function connectToRoom(
     if (closed) return;
     closed = true;
     clearInterval(heartbeat);
+    clearInterval(trimTimer);
     try {
       // Best-effort bye so an online opponent learns immediately.
       await Promise.race([
