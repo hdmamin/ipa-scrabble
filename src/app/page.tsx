@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import Modal from '@/components/ui/modal';
 import Logo from '@/components/logo';
 import ScoreTrajectory from '@/components/score-trajectory';
+import { createMockGame } from '@/lib/mock-game';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -318,6 +319,15 @@ export default function IPA_ScrabbleGame() {
   // Auto-rejoin a game after a guest refresh
   useEffect(() => {
     if (autoJoinedRef.current) return;
+    // Dev preview mode (?preview=gameover) takes priority over auto-rejoin, so
+    // a stale session can't hijack the mock game-over screen.
+    if (
+      process.env.NODE_ENV === 'development' &&
+      new URLSearchParams(window.location.search).get('preview') === 'gameover'
+    ) {
+      autoJoinedRef.current = true;
+      return;
+    }
     autoJoinedRef.current = true;
     try {
       const saved = sessionStorage.getItem(SESSION_KEY);
@@ -817,6 +827,18 @@ export default function IPA_ScrabbleGame() {
     eggPreviewPhaseRef.current = gamePhase;
     setEasterEgg(trigger);
   }, [gamePhase]);
+
+  // Dev-only preview: ?preview=gameover jumps straight to the game-over screen
+  // with a realistic mock finished game, so the Score Race chart + stats can be
+  // checked on localhost without playing a full game (or deploying). The
+  // auto-rejoin effect skips itself in this mode so a stale session can't take
+  // over the screen.
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'development') return;
+    if (new URLSearchParams(window.location.search).get('preview') !== 'gameover') return;
+    setGameState(createMockGame());
+    setGamePhase('game-over');
+  }, []);
 
   const backToLobby = useCallback(() => {
     connRef.current?.leave();
