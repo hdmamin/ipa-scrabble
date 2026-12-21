@@ -199,12 +199,14 @@ const ScoreTrajectory: React.FC<ScoreTrajectoryProps> = ({ players, moveHistory 
         </svg>
       </motion.div>
 
-      {/* Replay — re-runs the sweep + word flashes from the start */}
+      {/* Replay — fades in once the reveal has finished (the slot stays
+          reserved so nothing below jumps); re-runs the sweep + word flashes. */}
       <div className="flex justify-end mt-1">
         <button
           type="button"
           onClick={handleReplay}
-          className="font-note text-xs text-muted-foreground bg-card border border-border rounded-md px-2.5 py-1 hover:text-foreground hover:bg-accent transition-colors"
+          disabled={!revealDone}
+          className={`font-note text-xs text-muted-foreground bg-card border border-border rounded-md px-2.5 py-1 hover:text-foreground hover:bg-accent transition-colors ${revealDone ? '' : 'opacity-0 pointer-events-none'}`}
         >
           ↺ replay
         </button>
