@@ -45,6 +45,26 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* A dampened, gentler take on Tailwind's built-in `animate-bounce`, which
+   hops ~25% of the element's height — enough that the logo springs partly
+   out of frame on the win screen. Same gravity-ish easing, amplitude cut to
+   ~40% so it stays in view. */
+@theme {
+  --animate-bounce-soft: bounce-soft 1.8s infinite;
+
+  @keyframes bounce-soft {
+    0%,
+    100% {
+      transform: translateY(-10%);
+      animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+    }
+    50% {
+      transform: translateY(0);
+      animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+    }
+  }
+}
+
 :root {
   --radius: 0.625rem;
   /* Field-notes palette: warm cream paper, sepia ink, highlighter + sticky-note

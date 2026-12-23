@@ -136,7 +136,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictS
         <Card className="w-full shadow-xl border-2 border-foreground/10 rounded-lg">
           <CardHeader className="text-center pb-2">
             <div className="flex justify-center mb-1">
-              <Logo className="h-20 w-auto" />
+              <Logo className="h-20 w-auto animate-bounce-soft motion-reduce:animate-none" />
             </div>
             <CardTitle className="font-hand text-5xl font-bold text-foreground leading-none">
               IPA Scrabble
