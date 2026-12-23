@@ -50,7 +50,7 @@
    out of frame on the win screen. Same gravity-ish easing, amplitude cut to
    ~40% so it stays in view. */
 @theme {
-  --animate-bounce-soft: bounce-soft 1.8s infinite;
+  --animate-bounce-soft: bounce-soft 1.55s infinite;
 
   @keyframes bounce-soft {
     0%,
