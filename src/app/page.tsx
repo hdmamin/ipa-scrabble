@@ -142,7 +142,7 @@ const LobbyScreen: React.FC<LobbyScreenProps> = ({ onHostGame, onJoinGame, dictS
               IPA Scrabble
             </CardTitle>
             <p className="font-note text-base text-muted-foreground mt-2">
-              a field guide to phonetic wordplay
+              every tile a sound
             </p>
             {dictStatus === 'error' && (
               <Badge variant="destructive" className="mx-auto w-fit mt-2">
