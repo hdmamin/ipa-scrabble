@@ -945,7 +945,7 @@ export default function IPA_ScrabbleGame() {
         <Toaster />
         <div className="max-w-4xl mx-auto">
           <div className="text-center mb-2">
-            <Logo className={`h-28 w-auto mx-auto ${iWon ? 'animate-bounce' : ''}`} />
+            <Logo className={`h-28 w-auto mx-auto ${iWon ? 'animate-bounce-soft motion-reduce:animate-none' : ''}`} />
           </div>
           <h1 className="font-hand text-5xl font-bold text-center mb-3 text-foreground">
             Game Over!
